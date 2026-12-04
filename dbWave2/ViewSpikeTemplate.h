@@ -126,5 +126,6 @@ public:
 	afx_msg void on_en_change_t1();
 	afx_msg void on_en_change_t2();
 
+	afx_msg void on_edit_copy();
 	DECLARE_MESSAGE_MAP()
 };

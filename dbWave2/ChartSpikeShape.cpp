@@ -26,7 +26,7 @@ void ChartSpikeShape::plot_data_to_dc_prepare_dc(CDC* p_dc)
 {
 	if (b_erase_background_)
 		erase_background(p_dc);
-	p_dc->SelectObject(GetStockObject(DEFAULT_GUI_FONT));
+	p_dc->SelectStockObject(DEFAULT_GUI_FONT);
 	saved_dc_ = p_dc->SaveDC();
 	saved_background_color_ = p_dc->GetBkColor();
 
@@ -50,7 +50,7 @@ void ChartSpikeShape::plot_data_to_dc(CDC * p_dc)
 
 	for (auto index_file = 0; index_file < n_files; index_file++)
 	{
-		if (!get_spike_list_from_file(index_file) && !b_display_all_files_)
+		if (!get_spike_list_from_file(index_file))
 		{
 			display_text_bottom_left(p_dc, cs_empty_, col_dark_gray);
 			continue;
@@ -131,7 +131,7 @@ void ChartSpikeShape::plot_data_to_dc(CDC * p_dc)
 		p_dc->SelectObject(old_pen);
 	}
 
-	if (p_spike_list_->get_spike_flag_array_count() > 0)
+	if (p_spike_list_ != nullptr && p_spike_list_->get_spike_flag_array_count() > 0)
 		draw_flagged_spikes(p_dc);
 
 	// restore resources
@@ -574,8 +574,7 @@ void ChartSpikeShape::print(CDC * p_dc, const CRect * rect)
 	x_we_ = rect->Width() - 2;
 
 	const auto spike_length = p_spike_list_->get_spike_length();
-	if (polyline_points_.GetSize() < spike_length)
-		polyline_points_.SetSize(spike_length, 2);
+	polyline_points_.SetSize(spike_length);
 
 	// set mapping mode and viewport
 	const auto n_saved_dc = p_dc->SaveDC();
@@ -664,6 +663,8 @@ void ChartSpikeShape::print(CDC * p_dc, const CRect * rect)
 void ChartSpikeShape::print_array_to_dc(CDC * p_dc, int* p_array)
 {
 	const auto n_elements = polyline_points_.GetSize();
+	if (p_array == nullptr || n_elements < 2)
+		return;
 	for (auto i = 0; i < n_elements; i++, p_array++)
 	{
 		auto y = *p_array;

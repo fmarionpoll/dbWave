@@ -1,5 +1,7 @@
-﻿#include "StdAfx.h"
+#include "StdAfx.h"
 #include "ChartSpike.h"
+
+#include <vector>
 
 
 ChartSpike::ChartSpike()
@@ -151,4 +153,101 @@ db_spike ChartSpike::hit_curve_in_doc(const CPoint point)
 	}
 
 	return result;
+}
+
+bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int highlighted_spike) const
+{
+	auto* list = get_spike_list();
+	if (list == nullptr || list->get_spikes_count() == 0)
+		return true;
+
+	const auto first = get_time_first();
+	const auto last = get_time_last();
+	const auto samples = last - first + 1;
+	const int length = list->get_spike_length();
+	if (samples <= 0)
+		return false;
+	if (overlay && length < 2)
+		return true;
+
+	int extent = get_yw_extent();
+	int zero = get_yw_org();
+	if (extent <= 1)
+	{
+		int high, low;
+		list->get_total_max_min(TRUE, &high, &low);
+		extent = max(1, high - low);
+		zero = low + extent / 2;
+	}
+
+	const auto ordinate = [&](int bin)
+	{
+		const auto y = rect.CenterPoint().y - MulDiv(bin - zero, rect.Height(), extent);
+		return max(rect.top, min(rect.bottom, y));
+	};
+	const auto segment = [&](LONG x1, LONG y1, LONG x2, LONG y2)
+	{
+		const POINT points[] = {{x1, y1}, {x2, y2}};
+		return dc.Polyline(points, _countof(points)) != FALSE;
+	};
+
+	bool rendered = true;
+	std::vector<POINT> points;
+	if (overlay)
+	{
+		points.resize(length);
+		const int x_extent = max(length, get_xw_extent());
+		for (int i = 0; i < length; ++i)
+		{
+			const auto x = rect.left + MulDiv(i + 1 - get_xw_org(), rect.Width(), x_extent);
+			points[i].x = max(rect.left, min(rect.right, x));
+		}
+	}
+	else
+	{
+		const auto baseline = ordinate(list->get_acq_bin_zero());
+		rendered = segment(rect.left, baseline, rect.right, baseline);
+	}
+
+	const auto draw_spike = [&](int index)
+	{
+		const auto* spike = list->get_spike(index);
+		const auto time = spike->get_time();
+		if (time < first || time > last
+			|| (plot_mode_ == PLOT_ONE_CLASS_ONLY && spike->get_class_id() != selected_class_))
+			return true;
+
+		if (overlay)
+		{
+			const auto* bins = spike->get_p_data();
+			if (bins == nullptr)
+				return true;
+			for (int j = 0; j < length; ++j)
+				points[j].y = ordinate(bins[j]);
+			return dc.Polyline(points.data(), length) != FALSE;
+		}
+
+		const auto x = rect.left + MulDiv(time - first, rect.Width(), samples);
+		int high, low;
+		spike->get_max_min(&high, &low);
+		return segment(x, ordinate(high), x, ordinate(low));
+	};
+
+	const int first_index = range_mode_ == RANGE_INDEX ? max(0, index_first_spike_) : 0;
+	const int last_index = range_mode_ == RANGE_INDEX
+		? min(index_last_spike_, list->get_spikes_count() - 1) : list->get_spikes_count() - 1;
+	for (int i = first_index; i <= last_index; ++i)
+	{
+		if (i != highlighted_spike)
+			rendered = draw_spike(i) && rendered;
+	}
+
+	if (highlighted_spike >= first_index && highlighted_spike <= last_index)
+	{
+		CPen selected_pen(PS_SOLID, 0, col_red);
+		auto* old_pen = dc.SelectObject(&selected_pen);
+		rendered = draw_spike(highlighted_spike) && rendered;
+		dc.SelectObject(old_pen);
+	}
+	return rendered;
 }

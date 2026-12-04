@@ -44,6 +44,7 @@ public:
 	void refresh_display();
 	ChartData* get_chart_data_of_current_record();
 	void resize_signal_column(int n_pixels);
+	const DataListCtrl_Row* get_cached_row(int index) const;
 	int get_visible_rows_size() const { return rows_.GetSize(); }
 	CSpikeDoc* get_visible_rows_spike_doc_at(const int index) { return rows_[index]->p_spike_doc; }
 

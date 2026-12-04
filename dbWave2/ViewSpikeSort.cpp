@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "ViewSpikeSort.h"
+#include "DlgCopyAs.h"
 
 #include "dbWave.h"
 #include "DlgProgress.h"
@@ -64,6 +65,7 @@ void ViewSpikeSort::DoDataExchange(CDataExchange* p_dx)
 }
 
 BEGIN_MESSAGE_MAP(ViewSpikeSort, ViewDbTable)
+	ON_COMMAND(ID_EDIT_COPY, &ViewSpikeSort::on_edit_copy)
 
 	ON_WM_SIZE()
 	ON_WM_SETFOCUS()
@@ -855,6 +857,7 @@ void ViewSpikeSort::on_measure_parameters_from_spikes()
 
 	chart_shape_.set_source_data(p_spk_list, GetDocument());
 	chart_spike_bar_.set_source_data(p_spk_list, GetDocument());
+	chart_measures_.set_source_data(p_spk_list, GetDocument());
 	on_format_gain_adjust();
 
 	UpdateData(FALSE);
@@ -1862,4 +1865,14 @@ LRESULT ViewSpikeSort::OnPropertyChanged(WPARAM w_param, LPARAM l_param)
 	save_current_spk_file();
 	//}
 	return 0;
+}
+
+void ViewSpikeSort::on_edit_copy()
+{
+	if (options_view_data_ == nullptr || !chart_shape_.GetSafeHwnd() || GetDocument()->m_p_spk_doc == nullptr)
+		return;
+	CSize size;
+	if (DlgCopyAs::prompt_graphics(*this, *options_view_data_, size))
+		DlgCopyAs::copy_charts(*this, size, {&chart_shape_, &chart_histogram_, &chart_measures_, &chart_spike_bar_},
+			_T("Spike sorting"));
 }

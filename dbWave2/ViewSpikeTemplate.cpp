@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "ViewSpikeTemplate.h"
+#include "DlgCopyAs.h"
 #include "dbWave.h"
 #include "DlgEditSpikeClass.h"
 
@@ -52,6 +53,7 @@ void ViewSpikeTemplates::DoDataExchange(CDataExchange* pDX)
 }
 
 BEGIN_MESSAGE_MAP(ViewSpikeTemplates, ViewDbTable)
+	ON_COMMAND(ID_EDIT_COPY, &ViewSpikeTemplates::on_edit_copy)
 
 	ON_MESSAGE(WM_MYMESSAGE, &ViewSpikeTemplates::on_my_message)
 	ON_WM_SIZE()
@@ -1269,4 +1271,34 @@ void ViewSpikeTemplates::on_en_change_t2()
 		}
 		UpdateData(FALSE);
 	}
+}
+
+void ViewSpikeTemplates::on_edit_copy()
+{
+	if (options_view_data_ == nullptr || !m_chart_spk_wnd_shape_.GetSafeHwnd())
+		return;
+	CSize size;
+	if (!DlgCopyAs::prompt_graphics(*this, *options_view_data_, size))
+		return;
+
+	std::vector<ChartWnd*> charts{&m_chart_spk_wnd_shape_};
+	for (auto* list : {&m_avg_list_, &m_template_list_, &m_avg_all_list_})
+	{
+		if (!list->IsWindowVisible())
+			continue;
+		list->UpdateWindow();
+		CRect client;
+		list->GetClientRect(&client);
+		for (int i = 0; i < list->GetItemCount(); ++i)
+		{
+			CRect icon, overlap;
+			if (list->GetItemRect(i, &icon, LVIR_ICON) && overlap.IntersectRect(&client, &icon))
+			{
+				auto* chart = reinterpret_cast<CTemplateWnd*>(list->GetItemData(i));
+				if (chart != nullptr)
+					charts.push_back(chart);
+			}
+		}
+	}
+	DlgCopyAs::copy_charts(*this, size, charts, _T("Spike templates and averages"));
 }

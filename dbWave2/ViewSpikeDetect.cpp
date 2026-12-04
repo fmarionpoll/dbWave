@@ -17,6 +17,9 @@
 
 #include "MainFrm.h"
 
+#include <cmath>
+#include <vector>
+
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -1808,6 +1811,80 @@ void ViewSpikeDetection::print_data_cartridge(CDC* p_dc, ChartData* p_data_chart
 	p_dc->SetTextAlign(TA_LEFT | TA_NOUPDATECP);
 }
 
+namespace
+{
+	// Record ordinary EMF polylines for import into drawing applications.
+	// Keep coordinates in page units so the importer need not replay chart DC transforms.
+	BOOL draw_detect_segment(CDC& dc, LONG x1, LONG y1, LONG x2, LONG y2)
+	{
+		const POINT points[] = {{x1, y1}, {x2, y2}};
+		return dc.Polyline(points, _countof(points));
+	}
+
+	LONG detect_voltage_y(const CRect& rect, int bin, int zero, int extent)
+	{
+		const auto y = rect.CenterPoint().y - MulDiv(bin - zero, rect.Height(), extent);
+		return max(rect.top, min(rect.bottom, y));
+	}
+
+	bool draw_detect_signal(CDC& dc, ChartData& chart, const CRect& rect, bool center_line)
+	{
+		const int source_width = max(1, chart.get_rect_width() - 1);
+		bool rendered = true;
+		for (int channel = chart.get_channel_list_size() - 1; channel >= 0; --channel)
+		{
+			const auto* item = chart.get_channel_list_item(channel);
+			const auto* x = item->p_envelope_abscissa;
+			const auto* y = item->p_envelope_ordinates;
+			const int extent = item->get_y_extent();
+			if (!x || !y || extent == 0 || item->get_pen_width() == 0)
+				continue;
+
+			const int count = min(x->get_envelope_size(), y->get_envelope_size());
+			std::vector<POINT> points;
+			points.reserve(count);
+			for (int i = 0; i < count; ++i)
+			{
+				const int column = max(0, min(source_width, static_cast<int>(x->get_at(i))));
+				int bin = y->get_at(i);
+				if (center_line && i + 1 < count && x->get_at(i + 1) == x->get_at(i))
+					bin = (bin + y->get_at(++i)) / 2;
+				points.push_back({rect.left + MulDiv(column, rect.Width(), source_width),
+					detect_voltage_y(rect, bin, item->get_y_zero(), extent)});
+			}
+
+			CPen pen(PS_SOLID, 0, ChartWnd::get_color(item->get_color_index()));
+			auto* old_pen = dc.SelectObject(&pen);
+			if (points.size() >= 2)
+				rendered = dc.Polyline(points.data(), static_cast<int>(points.size())) && rendered;
+			dc.SelectObject(old_pen);
+
+			// Draw the threshold as short solid segments. This keeps the dashes in EMF importers.
+			for (int tag = 0; tag < chart.hz_tags.get_tag_list_size(); ++tag)
+			{
+				if (chart.hz_tags.get_channel(tag) != channel)
+					continue;
+				const auto tag_y = detect_voltage_y(rect, static_cast<short>(chart.hz_tags.get_value_int(tag)),
+					item->get_y_zero(), extent);
+				for (LONG start = rect.left; start < rect.right; start += 6)
+					rendered = draw_detect_segment(dc, start, tag_y, min(start + 3, rect.right), tag_y) && rendered;
+			}
+		}
+		return rendered;
+	}
+
+	double detect_scale_value(double limit)
+	{
+		if (!std::isfinite(limit) || limit <= 0.)
+			return 0.;
+
+		const auto decade = std::pow(10., std::floor(std::log10(limit)));
+		if (limit >= 5. * decade)
+			return 5. * decade;
+		return limit >= 2. * decade ? 2. * decade : decade;
+	}
+}
+
 void ViewSpikeDetection::on_edit_copy()
 {
 	DlgCopyAs dlg;
@@ -1817,144 +1894,157 @@ void ViewSpikeDetection::on_edit_copy()
 	dlg.m_i_option = options_view_data_->b_contours;
 	dlg.m_i_unit = options_view_data_->b_units;
 
-	// invoke dialog box
-	if (IDOK == dlg.DoModal())
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	const int width = dlg.m_n_abscissa;
+	const int height = dlg.m_n_ordinates;
+	if (dlg.b_graphics && (width < 240 || width > 32767 || height < 120 || height > 32767))
 	{
-		options_view_data_->b_graphics = dlg.b_graphics;
-		options_view_data_->b_contours = dlg.m_i_option;
-		options_view_data_->b_units = dlg.m_i_unit;
-		options_view_data_->hz_resolution = dlg.m_n_abscissa;
-		options_view_data_->vt_resolution = dlg.m_n_ordinates;
-
-		if (!dlg.b_graphics)
-			chart_data_filtered_.copy_as_text(dlg.m_i_option, dlg.m_i_unit, dlg.m_n_abscissa);
-		else
-		{
-			serialize_windows_state(b_save);
-
-			CRect old_rect1; // save size of line view windows
-			chart_data_filtered_.GetWindowRect(&old_rect1);
-			CRect old_rect2;
-			chart_data_.GetWindowRect(&old_rect2);
-
-			const CRect rect(0, 0, options_view_data_->hz_resolution, options_view_data_->vt_resolution);
-			pixels_count_0_ = chart_data_filtered_.get_rect_width();
-
-			// create meta file
-			CMetaFileDC m_dc;
-			auto rect_bound = rect;
-			rect_bound.right *= 32;
-			rect_bound.bottom *= 30;
-			const auto p_dc_ref = GetDC();
-			auto cs_title = _T("dbWave\0") + GetDocument()->m_p_data_doc->GetTitle();
-			cs_title += _T("\0\0");
-			const auto hm_dc = m_dc.CreateEnhanced(p_dc_ref, nullptr, &rect_bound, cs_title);
-			ASSERT(hm_dc != NULL);
-
-			// Draw document in meta file.
-			CPen black_pen(PS_SOLID, 0, col_black);
-			const auto old_pen = m_dc.SelectObject(&black_pen);
-			const auto p_old_brush = static_cast<CBrush*>(m_dc.SelectStockObject(BLACK_BRUSH));
-			CClientDC attribute_dc(this); 
-			m_dc.SetAttribDC(attribute_dc.GetSafeHdc()); // from current screen
-
-			// print comments : set font
-			p_old_font_ = nullptr;
-			const auto old_font_size = options_view_data_->font_size;
-			options_view_data_->font_size = 10;
-			print_create_font();
-			m_dc.SetBkMode(TRANSPARENT);
-			options_view_data_->font_size = old_font_size;
-			p_old_font_ = m_dc.SelectObject(&font_print_);
-			const int line_height = log_font_.lfHeight + 5;
-			auto row = 0;
-			constexpr auto column = 10;
-
-			// comment and descriptors
-			auto comments = GetDocument()->export_database_data(1);
-			m_dc.TextOut(column, row, comments);
-			row += line_height;
-
-			// abscissa
-			comments = _T("Abscissa: ");
-			CString content;
-			GetDlgItem(IDC_TIMEFIRST)->GetWindowText(content);
-			comments += content;
-			comments += _T(" - ");
-			GetDlgItem(IDC_TIMELAST)->GetWindowText(content);
-			comments += content;
-			m_dc.TextOut(column, row, comments);
-
-			// define display sizes - data_view & data_detect are same, spk_shape & spk_bar = as on screen
-			auto data_rect = rect;
-			data_rect.top -= -3 * line_height;
-			const auto rect_spike_width = MulDiv(chart_spike_shape_.get_rect_width(), data_rect.Width(),
-				chart_spike_shape_.get_rect_width() + chart_data_filtered_.get_rect_width());
-			const auto rect_data_height = MulDiv(chart_data_filtered_.get_rect_height(), data_rect.Height(),
-				chart_data_filtered_.get_rect_height() * 2 + chart_spike_bar_.
-				get_rect_height());
-			const auto separator = rect_spike_width / 10;
-
-			// display curves : data
-			data_rect.bottom = rect.top + rect_data_height - separator / 2;
-			data_rect.left = rect.left + rect_spike_width + separator;
-			print_data_cartridge(&m_dc, &chart_data_, &data_rect);
-
-			// display curves: detect channel
-			data_rect.top = data_rect.bottom + separator;
-			data_rect.bottom = data_rect.top + rect_data_height;
-			print_data_cartridge(&m_dc, &chart_data_filtered_, &data_rect);
-
-			// display spike bars
-			auto rect_bars = data_rect;
-			rect_bars.top = data_rect.bottom + separator;
-			rect_bars.bottom = rect.bottom - 2 * line_height;
-			chart_spike_bar_.print(&m_dc, &rect_bars);
-
-			// display spike shapes
-			auto rect_spikes = rect; // compute output rectangle
-			rect_spikes.left += separator;
-			rect_spikes.right = rect.left + rect_spike_width;
-			rect_spikes.bottom = rect.bottom - 2 * line_height;
-			rect_spikes.top = rect_spikes.bottom - rect_bars.Height();
-			chart_spike_shape_.print(&m_dc, &rect_spikes);
-			comments = print_spk_shape_bars(&m_dc, &rect_spikes, TRUE);
-
-			auto rect_comment = rect;
-			rect_comment.right = data_rect.left;
-			rect_comment.top = rect_spikes.bottom;
-			constexpr UINT n_format = DT_NOPREFIX | DT_NOCLIP | DT_LEFT | DT_WORDBREAK;
-			m_dc.DrawText(comments, comments.GetLength(), rect_comment, n_format);
-			m_dc.SelectObject(p_old_brush);
-
-			if (p_old_font_ != nullptr)
-				m_dc.SelectObject(p_old_font_);
-			font_print_.DeleteObject();
-
-			// restore old pen
-			m_dc.SelectObject(old_pen);
-			ReleaseDC(p_dc_ref);
-
-			// Close metafile
-			const auto h_emf_tmp = m_dc.CloseEnhanced();
-			ASSERT(h_emf_tmp != NULL);
-			if (OpenClipboard())
-			{
-				EmptyClipboard(); 
-				SetClipboardData(CF_ENHMETAFILE, h_emf_tmp); 
-				CloseClipboard(); 
-			}
-			else
-			{
-				// someone has the Clipboard open...
-				DeleteEnhMetaFile(h_emf_tmp); 
-				MessageBeep(0); 
-				AfxMessageBox(IDS_CANNOT_ACCESS_CLIPBOARD, NULL, MB_OK | MB_ICONEXCLAMATION);
-			}
-			// restore initial conditions
-			serialize_windows_state(b_restore);
-		}
+		AfxMessageBox(_T("For Detect graphics, enter a width from 240 to 32767 pixels and a height from 120 to 32767 pixels."),
+			MB_OK | MB_ICONEXCLAMATION);
+		return;
 	}
+
+	options_view_data_->b_graphics = dlg.b_graphics;
+	options_view_data_->b_contours = dlg.m_i_option;
+	options_view_data_->b_units = dlg.m_i_unit;
+	options_view_data_->hz_resolution = dlg.m_n_abscissa;
+	options_view_data_->vt_resolution = dlg.m_n_ordinates;
+	if (!dlg.b_graphics)
+	{
+		chart_data_filtered_.copy_as_text(dlg.m_i_option, dlg.m_i_unit, dlg.m_n_abscissa);
+		return;
+	}
+
+	if (GetDocument()->m_p_data_doc == nullptr || !chart_data_.is_defined())
+		return;
+
+	constexpr int margin = 8;
+	CClientDC reference(this);
+	CDC measure;
+	if (!measure.CreateCompatibleDC(&reference))
+		return;
+	auto* old_measure_font = measure.SelectStockObject(DEFAULT_GUI_FONT);
+	TEXTMETRIC metrics{};
+	measure.GetTextMetrics(&metrics);
+	const int line_height = metrics.tmHeight + 4;
+
+	CString first, last, time_range;
+	mm_time_first_.GetWindowText(first);
+	mm_time_last_.GetWindowText(last);
+	time_range.Format(_T("Time range: %s to %s s"), first.GetString(), last.GetString());
+	const CString legend = GetDocument()->export_database_data(1) + _T("\r\n") + time_range;
+	constexpr UINT legend_format = DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL;
+	CRect legend_rect(margin, margin, margin + width, margin);
+	const int legend_height = measure.DrawText(legend, &legend_rect, legend_format | DT_CALCRECT);
+	measure.SelectObject(old_measure_font);
+	legend_rect.right = margin + width;
+	legend_rect.bottom = margin + legend_height;
+
+	const int source_height = chart_data_.get_rect_height();
+	const int total_height = source_height + chart_data_filtered_.get_rect_height()
+		+ chart_spike_bar_.get_rect_height();
+	const int plot_height = height;
+	const int bars_height = max(1, MulDiv(chart_spike_bar_.get_rect_height(), plot_height, total_height));
+	const int source_plot_height = MulDiv(source_height, plot_height - bars_height,
+		source_height + chart_data_filtered_.get_rect_height());
+	const int overlay_width = min(width / 2, max(100, MulDiv(chart_spike_shape_.get_rect_width(), width,
+		chart_spike_shape_.get_rect_width() + chart_spike_bar_.get_rect_width())));
+	const int plot_left = margin + overlay_width + margin;
+	const int plot_right = margin + width;
+	const int top = legend_rect.bottom + margin + line_height;
+
+	const CRect original(plot_left, top, plot_right, top + source_plot_height);
+	const CRect filtered(plot_left, original.bottom + line_height, plot_right,
+		top + line_height + plot_height - bars_height);
+	const CRect bars(plot_left, filtered.bottom + line_height, plot_right,
+		filtered.bottom + line_height + bars_height);
+	const CRect shapes(margin, bars.top, plot_left - margin, bars.bottom);
+
+	const double seconds_per_pixel = static_cast<double>(chart_data_.get_time_per_pixel())
+		* chart_data_.get_rect_width() / original.Width();
+	const auto* original_channel = chart_data_.get_channel_list_item(0);
+	const double mv_per_pixel = std::abs(static_cast<double>(original_channel->get_volts_per_bin())
+		* original_channel->get_y_extent()) * 1000. / original.Height();
+	const double seconds = detect_scale_value(seconds_per_pixel * original.Width() / 4.);
+	const double millivolts = detect_scale_value(mv_per_pixel * original.Height() / 3.);
+	const int ruler_width = seconds > 0. ? max(1, static_cast<int>(std::lround(seconds / seconds_per_pixel))) : 0;
+	const int ruler_height = millivolts > 0. ? max(1, static_cast<int>(std::lround(millivolts / mv_per_pixel))) : 0;
+
+	CMetaFileDC metafile;
+	if (!metafile.CreateEnhanced(&reference, nullptr, nullptr, nullptr))
+	{
+		AfxMessageBox(_T("Could not create the Detect enhanced metafile."), MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+
+	metafile.SetBkMode(TRANSPARENT);
+	metafile.SetTextColor(RGB(0, 0, 0));
+	metafile.SelectStockObject(DEFAULT_GUI_FONT);
+	metafile.SelectStockObject(BLACK_PEN);
+	metafile.SelectStockObject(NULL_BRUSH);
+
+	// Record all the geometry before emitting any text or text clipping records.
+	bool rendered = true;
+	const CRect panels[] = {original, filtered, bars, shapes};
+	for (const auto& rect : panels)
+		rendered = metafile.Rectangle(&rect) && rendered;
+	const bool center_line = dlg.m_i_option == 1;
+	rendered = draw_detect_signal(metafile, chart_data_, original, center_line) && rendered;
+	rendered = draw_detect_signal(metafile, chart_data_filtered_, filtered, center_line) && rendered;
+	rendered = chart_spike_bar_.draw_metafile(metafile, bars, false) && rendered;
+	rendered = chart_spike_shape_.draw_metafile(metafile, shapes, true) && rendered;
+
+	const int ruler_y = bars.bottom + margin + max(line_height, ruler_height);
+	if (ruler_width > 0)
+		rendered = draw_detect_segment(metafile, plot_left, ruler_y, plot_left + ruler_width, ruler_y) && rendered;
+	if (ruler_height > 0)
+		rendered = draw_detect_segment(metafile, plot_left, ruler_y, plot_left, ruler_y - ruler_height) && rendered;
+
+	metafile.DrawText(legend, &legend_rect, legend_format | DT_NOCLIP);
+	CString filtered_caption;
+	m_bevel2.GetWindowText(filtered_caption);
+	if (filtered_caption.IsEmpty())
+		filtered_caption = _T("Filtered signal");
+	CString threshold_caption;
+	threshold_caption.Format(_T("%s (threshold %.4g mV)"), filtered_caption.GetString(), m_threshold_val);
+
+	metafile.TextOut(original.left, original.top - line_height, _T("Original signal (see scale below)"));
+	metafile.TextOut(filtered.left, filtered.top - line_height, threshold_caption);
+	metafile.TextOut(bars.left, bars.top - line_height, _T("Detected spikes over time"));
+	metafile.TextOut(shapes.left, shapes.top - line_height, _T("Spike shapes"));
+
+	if (ruler_width > 0)
+	{
+		CString label;
+		label.Format(_T("Time = %.3g s"), seconds);
+		metafile.TextOut(plot_left, ruler_y + 2, label);
+	}
+	if (ruler_height > 0)
+	{
+		CString label;
+		label.Format(_T("Height = %.3g mV"), millivolts);
+		metafile.TextOut(plot_left + margin, ruler_y - max(line_height, ruler_height), label);
+	}
+	const auto handle = metafile.CloseEnhanced();
+	if (!rendered || handle == nullptr)
+	{
+		if (handle != nullptr)
+			::DeleteEnhMetaFile(handle);
+		AfxMessageBox(_T("Could not render the Detect plots as an enhanced metafile."), MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+
+	if (OpenClipboard())
+	{
+		const auto copied = ::EmptyClipboard() && ::SetClipboardData(CF_ENHMETAFILE, handle) != nullptr;
+		::CloseClipboard();
+		if (copied)
+			return;
+	}
+	::DeleteEnhMetaFile(handle);
+	AfxMessageBox(IDS_CANNOT_ACCESS_CLIPBOARD, MB_OK | MB_ICONEXCLAMATION);
 }
 
 void ViewSpikeDetection::on_sel_change_detect_mode()
@@ -2177,7 +2267,7 @@ CString ViewSpikeDetection::print_data_bars(CDC* p_dc, const ChartData* p_data_c
 		// compute how many pixels it makes
 		// print out the scale and units
 		cs.Format(_T("horz bar = %i %s"), k, (LPCTSTR)cs_unit);
-		str_comment += cs + rc;
+		str_comment += rc + cs + rc;
 		// draw horizontal line
 		i_horizontal_bar = MulDiv(i_horizontal_bar, p_rect->Width(), p_data_chart_wnd->get_rect_width());
 		p_dc->MoveTo(p_rect->left + bar_origin.x, p_rect->bottom - bar_origin.y);

@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "DlgCopyAs.h"
 #include "dbWave.h"
 #include "ChartWnd.h"
 #include "Editctrl.h"
@@ -625,64 +626,28 @@ void ViewSpikeHist::on_en_change_dot_height()
 
 void ViewSpikeHist::on_edit_copy()
 {
-	// create metafile
-	CMetaFileDC m_dc;
+	if (!m_initiated_ || options_view_data_ == nullptr || m_b_hist_type_ < 0 || m_b_hist_type_ > 4)
+		return;
+	CSize size;
+	if (!DlgCopyAs::prompt_graphics(*this, *options_view_data_, size))
+		return;
 
-	// size of the window
-	CRect rect_bound, rect;
-	const auto p_wnd = GetDlgItem(IDC_STATIC12); // get pointer to display static control
-	p_wnd->GetClientRect(&rect); // get the final rect
-	rect_bound = rect;
-	rect_bound.right *= 32; // HIMETRIC UNIT (0.01 mm increments)
-	rect_bound.bottom *= 30; // HIMETRIC UNIT (0.01 mm increments)
-
-	// DC for output and objects
-	const auto p_dc_ref = p_wnd->GetDC();
-	auto cs_title = _T("dbWave\0") + (GetDocument())->GetTitle();
-	cs_title += _T("\0\0");
-	const auto hm_dc = m_dc.CreateEnhanced(p_dc_ref, nullptr, &rect_bound, cs_title);
-	ASSERT(hm_dc != NULL);
-
-	// Draw document in metafile.
-	const CClientDC attrib_dc(this); // Create and attach attribute DC
-	m_dc.SetAttribDC(attrib_dc.GetSafeHdc()); // from current screen
-
-	// display curves
-	// call display routine according to selection
-	switch (m_b_hist_type_)
+	DlgCopyAs::copy_graphics(*this, size, [&](CDC& dc, CRect rect)
 	{
-	case 0:
-	case 1:
-	case 2:
-		display_histogram(&m_dc, &rect);
-		break;
-	case 3:
-		display_dot(&m_dc, &rect);
-		break;
-	case 4:
-		display_psth_autocorrelation(&m_dc, &rect);
-		break;
-	default:
-		break;
-	}
-	ReleaseDC(p_dc_ref);
-
-	// Close metafile
-	const auto h_emf_tmp = m_dc.CloseEnhanced();
-	ASSERT(h_emf_tmp != NULL);
-	if (OpenClipboard())
-	{
-		EmptyClipboard(); 
-		SetClipboardData(CF_ENHMETAFILE, h_emf_tmp); 
-		CloseClipboard(); 
-	}
-	else
-	{
-		// Someone else has the Clipboard open...
-		DeleteEnhMetaFile(h_emf_tmp); 
-		MessageBeep(0); 
-		AfxMessageBox(IDS_CANNOT_ACCESS_CLIPBOARD, NULL, MB_OK | MB_ICONEXCLAMATION);
-	}
+		switch (m_b_hist_type_)
+		{
+		case 3:
+			display_dot(&dc, &rect);
+			break;
+		case 4:
+			display_psth_autocorrelation(&dc, &rect);
+			break;
+		default:
+			display_histogram(&dc, &rect);
+			break;
+		}
+		return true;
+	});
 }
 
 BOOL ViewSpikeHist::OnPreparePrinting(CPrintInfo* p_info)

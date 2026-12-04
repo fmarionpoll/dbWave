@@ -1575,138 +1575,100 @@ void ViewSpikes::update_file_scroll()
 
 void ViewSpikes::on_edit_copy()
 {
-	DlgCopyAs dlg;
-	dlg.m_n_abscissa = options_view_data_->hz_resolution;
-	dlg.m_n_ordinates = options_view_data_->vt_resolution;
-	dlg.b_graphics = options_view_data_->b_graphics;
-	dlg.m_i_option = options_view_data_->b_contours;
-	dlg.m_i_unit = options_view_data_->b_units;
+	if (options_view_data_ == nullptr || !spike_class_listbox_.GetSafeHwnd())
+		return;
+	const int count = max(0, spike_class_listbox_.GetCount());
+	const bool has_signal = p_data_doc_ != nullptr && chart_data_wnd_.is_defined();
+	if (count == 0 && !has_signal)
+		return;
 
-	// invoke dialog box
-	if (IDOK == dlg.DoModal())
+	CSize size;
+	if (!DlgCopyAs::prompt_graphics(*this, *options_view_data_, size, has_signal))
+		return;
+
+	DlgCopyAs::copy_graphics(*this, size, [&](CDC& dc, const CRect& page)
 	{
-		options_view_data_->b_graphics = dlg.b_graphics;
-		options_view_data_->b_contours = dlg.m_i_option;
-		options_view_data_->b_units = dlg.m_i_unit;
-		options_view_data_->hz_resolution = dlg.m_n_abscissa;
-		options_view_data_->vt_resolution = dlg.m_n_ordinates;
+		TEXTMETRIC metrics{};
+		dc.GetTextMetrics(&metrics);
+		const int line_height = max(1, metrics.tmHeight + metrics.tmExternalLeading);
+		const int row_height = max(3 * line_height + 4, page.Height() / (count + (has_signal ? 1 : 0)));
+		const int label_width = max(page.Width() / 6, 52);
+		const int shape_width = page.Width() / 7;
+		constexpr int gap = 4;
+		const int shapes_left = label_width + gap;
+		const int bars_left = shapes_left + shape_width + gap;
+		const int class_top = has_signal ? row_height + gap : 0;
+		const auto row_top = [&](int i) { return class_top + i * (row_height + gap); };
 
-		// output rectangle requested by user
-		CRect rect(0, 0, options_view_data_->hz_resolution, options_view_data_->vt_resolution);
+		dc.SelectStockObject(NULL_BRUSH);
+		dc.SelectStockObject(BLACK_PEN);
 
-		// create metafile
-		CMetaFileDC mDC;
-		auto rect_bound = rect;
-		rect_bound.right *= 32;
-		rect_bound.bottom *= 30;
-		auto p_dc_ref = GetDC();
-		const auto old_dc = p_dc_ref->SaveDC(); // save DC
-
-		auto cs_title = _T("dbWave\0") + GetDocument()->GetTitle();
-		cs_title += _T("\0\0");
-		mDC.CreateEnhanced(p_dc_ref, nullptr, &rect_bound, cs_title);
-
-		// Draw document in metafile.
-		CPen black_pen(PS_SOLID, 0, col_black);
-		const auto old_pen = mDC.SelectObject(&black_pen);
-		if (!static_cast<CBrush*>(mDC.SelectStockObject(BLACK_BRUSH)))
-			return;
-		CClientDC attribute_dc(this); 
-		mDC.SetAttribDC(attribute_dc.GetSafeHdc()); 
-
-		// print comments : set font
-		p_old_font_ = nullptr;
-		const auto old_size = options_view_data_->font_size;
-		options_view_data_->font_size = 10;
-		memset(&log_font_, 0, sizeof(LOGFONT)); 
-		lstrcpy(log_font_.lfFaceName, _T("Arial")); 
-		log_font_.lfHeight = options_view_data_->font_size; 
-		p_old_font_ = nullptr;
-		font_print_.CreateFontIndirect(&log_font_);
-		mDC.SetBkMode(TRANSPARENT);
-
-		options_view_data_->font_size = old_size;
-		p_old_font_ = mDC.SelectObject(&font_print_);
-
-		CString comments;
-		// display data: source data and spikes
-		//auto extent = m_ChartSpikesListBox.GetYWExtent(); 
-		const auto r_height = MulDiv(spike_class_listbox_.get_row_height(), rect.Width(),
-		                            spike_class_listbox_.get_columns_time_width());
-		auto rw_spikes = rect;
-		rw_spikes.bottom = r_height; 
-		auto rw_text = rw_spikes;
-		auto rw_bars = rw_spikes;
-		// horizontal size and position of the 3 rectangles
-		const auto r_separator = r_height / 5;
-		rw_text.right = rw_text.left + r_height;
-		rw_spikes.left = rw_text.right + r_separator;
-		rw_spikes.right = rw_spikes.left + r_height;
-		rw_bars.left = rw_spikes.right + r_separator;
-
-		// display data	if data file was found
-		if (p_data_doc_ != nullptr)
+		// Record class geometry with page coordinates and no clip or mapping changes.
+		bool rendered = true;
+		for (int i = 0; i < count; ++i)
 		{
-			chart_data_wnd_.center_chan(0);
-			chart_data_wnd_.print(&mDC, &rw_bars);
-
-			//auto extent = m_ChartDataWnd.get_channel_list_item(0)->Get_Y_extent();
-			rw_spikes.OffsetRect(0, r_height);
-			rw_bars.OffsetRect(0, r_height);
-			rw_text.OffsetRect(0, r_height);
+			const auto* item = spike_class_listbox_.get_class_row(i);
+			if (item == nullptr)
+				continue;
+			const int top = row_top(i);
+			const CRect shapes(shapes_left, top, shapes_left + shape_width, top + row_height);
+			const CRect bars(bars_left, top, page.right, top + row_height);
+			if (auto* chart = item->get_chart_shape())
+			{
+				rendered = dc.Rectangle(shapes) && rendered;
+				rendered = chart->draw_metafile(dc, shapes, true, m_spike_index) && rendered;
+			}
+			if (auto* chart = item->get_chart_bars())
+			{
+				rendered = dc.Rectangle(bars) && rendered;
+				rendered = chart->draw_metafile_bars(dc, bars, m_spike_index) && rendered;
+			}
 		}
 
-		// display spikes and bars
-		adjust_y_zoom_to_max_min(true);
-		const auto n_count = spike_class_listbox_.GetCount();
-
-		for (int i_count = 0; i_count < n_count; i_count++)
+		if (has_signal)
 		{
-			spike_class_listbox_.print_item(&mDC, &rw_text, &rw_spikes, &rw_bars, i_count);
-			rw_spikes.OffsetRect(0, r_height);
-			rw_bars.OffsetRect(0, r_height);
-			rw_text.OffsetRect(0, r_height);
+			const CRect signal(bars_left, 0, page.right, row_height);
+			chart_data_wnd_.print(&dc, &signal, options_view_data_->b_contours == 1);
+			rendered = dc.TextOut(0, 0, _T("Original signal")) && rendered;
 		}
 
-		if (p_old_font_ != nullptr)
-			mDC.SelectObject(p_old_font_);
-		font_print_.DeleteObject();
-
-		// restore old_pen
-		mDC.SelectObject(old_pen);
-		ReleaseDC(p_dc_ref);
-
-		// Close metafile
-		const auto h_emf_tmp = mDC.CloseEnhanced();
-		ASSERT(h_emf_tmp != NULL);
-		if (OpenClipboard())
+		for (int i = 0; i < count; ++i)
 		{
-			EmptyClipboard(); 
-			SetClipboardData(CF_ENHMETAFILE, h_emf_tmp); 
-			CloseClipboard();
+			const auto* item = spike_class_listbox_.get_class_row(i);
+			if (item == nullptr)
+				continue;
+			const auto& comment = item->get_row_comment();
+			int from = 0;
+			int y = row_top(i);
+			while (from < comment.GetLength())
+			{
+				const int end = comment.Find(_T('\n'), from);
+				const int to = end < 0 ? comment.GetLength() : end;
+				CString line = comment.Mid(from, to - from);
+				line.TrimRight(_T("\r"));
+				if (!line.IsEmpty())
+				{
+					while (!line.IsEmpty() && dc.GetTextExtent(line).cx > label_width)
+						line.Truncate(line.GetLength() - 1);
+					if (!line.IsEmpty())
+						rendered = dc.TextOut(0, y, line) && rendered;
+				}
+				y += line_height;
+				if (end < 0 || y + line_height > row_top(i) + row_height)
+					break;
+				from = end + 1;
+			}
 		}
-		else
-		{
-			// Someone else has the Clipboard open...
-			DeleteEnhMetaFile(h_emf_tmp); 
-			MessageBeep(0); 
-			AfxMessageBox(IDS_CANNOT_ACCESS_CLIPBOARD, NULL, MB_OK | MB_ICONEXCLAMATION);
-		}
-		p_dc_ref->RestoreDC(old_dc); 
-	}
+		return rendered;
+	});
 
-	// restore screen in previous state
-	update_spike_file(TRUE);
-	update_file_scroll();
-	spike_class_listbox_.Invalidate();
-	if (p_data_doc_ != nullptr)
+	if (has_signal)
 	{
-		chart_data_wnd_.get_data_from_doc(l_first_, l_last_);
 		chart_data_wnd_.resize_channels(chart_data_wnd_.get_rect_width(), l_last_ - l_first_);
+		chart_data_wnd_.get_data_from_doc(l_first_, l_last_);
 		chart_data_wnd_.Invalidate();
 	}
 }
-
 
 void ViewSpikes::on_zoom()
 {

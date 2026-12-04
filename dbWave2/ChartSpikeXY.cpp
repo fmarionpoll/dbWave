@@ -27,7 +27,7 @@ void ChartSpikeXY::plot_data_to_dc_prepare_dc(CDC * p_dc)
 	if (b_erase_background_)
 		erase_background(p_dc);
 
-	p_dc->SelectObject(GetStockObject(DEFAULT_GUI_FONT));
+	p_dc->SelectStockObject(DEFAULT_GUI_FONT);
 	auto rect = display_rect_;
 	rect.DeflateRect(1, 1);
 
@@ -38,12 +38,22 @@ void ChartSpikeXY::plot_data_to_dc_prepare_dc(CDC * p_dc)
 	// display data: trap error conditions
 	window_duration_ = l_last_ - l_first_ + 1;
 	get_extents();
-	ASSERT(x_we_ != 1);
 	p_dc->SetMapMode(MM_TEXT);
 }
 
 void ChartSpikeXY::plot_data_to_dc(CDC* p_dc)
 {
+	if (dbwave_doc_ == nullptr)
+	{
+		if (b_erase_background_)
+			erase_background(p_dc);
+		return;
+	}
+
+	// Opening a spike file can replace its lists without replacing the document.
+	p_spike_doc_ = dbwave_doc_->get_current_spike_file();
+	p_spike_list_ = p_spike_doc_ != nullptr ? p_spike_doc_->get_spike_list_current() : nullptr;
+
 	plot_data_to_dc_prepare_dc(p_dc);
 
 	// prepare brush & rectangles (small for all spikes, larger for spikes belonging to the selected class)
@@ -59,8 +69,7 @@ void ChartSpikeXY::plot_data_to_dc(CDC* p_dc)
 
 	for (long index_file = 0; index_file < n_files; index_file++)
 	{
-		p_spike_list_ = dbwave_doc_->m_p_spk_doc->get_spike_list_current();
-		if (!get_spike_list_from_file(index_file) && !b_display_all_files_)
+		if (!get_spike_list_from_file(index_file))
 		{
 			display_text_bottom_left(p_dc, cs_empty_, col_dark_gray);
 			continue;
@@ -124,8 +133,8 @@ void ChartSpikeXY::plot_data_to_dc(CDC* p_dc)
 	{
 		if(dbwave_doc_->db_set_current_record_position(index_current_file))
 			dbwave_doc_->open_current_spike_file();
-		if (dbwave_doc_->m_p_spk_doc != nullptr)
-			p_spike_list_ = dbwave_doc_->m_p_spk_doc->get_spike_list_current();
+		p_spike_doc_ = dbwave_doc_->get_current_spike_file();
+		p_spike_list_ = p_spike_doc_ != nullptr ? p_spike_doc_->get_spike_list_current() : nullptr;
 	}
 }
 

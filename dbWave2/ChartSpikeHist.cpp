@@ -60,7 +60,7 @@ void ChartSpikeHist::plot_data_to_dc(CDC* p_dc)
 	get_extents();
 	if (l_max_ == 0)
 	{
-		p_dc->SelectObject(GetStockObject(DEFAULT_GUI_FONT));
+		p_dc->SelectStockObject(DEFAULT_GUI_FONT);
 		display_text_bottom_left(p_dc, cs_empty_, col_dark_gray);
 		return;
 	}

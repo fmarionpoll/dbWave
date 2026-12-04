@@ -61,6 +61,10 @@ public:
 	void reflect_bar_mouse_move_message(HWND h_wnd);
 	void set_cursor_max_on_dbl_click(const int i_max) { m_cursor_index_max_ = i_max; }
 
+	const SpikeClassRowItem* get_class_row(int i) const
+	{
+		return i >= 0 && i < GetCount() ? get_row_item(i) : nullptr;
+	}
 	void print_item(CDC* p_dc, CRect* rect1, const CRect* rect2, const CRect* rect3, int i) const;
 
 protected:

@@ -14,6 +14,7 @@
 #include "ChildFrm.h"
 
 #include "ViewdbWave.h"
+#include "DlgCopyAs.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -22,6 +23,7 @@
 IMPLEMENT_DYNCREATE(ViewdbWave, ViewDbTable)
 
 BEGIN_MESSAGE_MAP(ViewdbWave, ViewDbTable)
+	ON_COMMAND(ID_EDIT_COPY, &ViewdbWave::on_edit_copy)
 	//ON_WM_DESTROY()
 	ON_WM_SIZE()
 
@@ -643,4 +645,195 @@ void ViewdbWave::on_en_change_spike_class()
 	UpdateData(FALSE);
 	m_data_list_ctrl.set_spike_plot_mode(PLOT_ONE_CLASS_ONLY, m_spike_class_);
 	m_data_list_ctrl.refresh_display();
+}
+
+namespace
+{
+	CString database_cell(const DataListCtrl_Row& row, int column, int display_mode)
+	{
+		CString value;
+		switch (column)
+		{
+		case CTRL_COL_INDEX: value.Format(_T("%d"), row.index); break;
+		case CTRL_COL_CURVE: return display_mode == 2 ? row.cs_spike_file_name : row.cs_datafile_name;
+		case CTRL_COL_INSECT: value.Format(_T("%ld"), row.insect_id); break;
+		case CTRL_COL_SENSI: return row.cs_sensillum_name;
+		case CTRL_COL_STIM1: return row.cs_stimulus1;
+		case CTRL_COL_CONC1: return row.cs_concentration1;
+		case CTRL_COL_STIM2: return row.cs_stimulus2;
+		case CTRL_COL_CONC2: return row.cs_concentration2;
+		case CTRL_COL_NBSPK: return row.cs_n_spikes;
+		case CTRL_COL_FLAG: return row.cs_flag;
+		}
+		return value;
+	}
+
+	bool copy_database_text(CWnd& owner, const CString& text)
+	{
+		const auto bytes = (static_cast<SIZE_T>(text.GetLength()) + 1) * sizeof(TCHAR);
+		const auto memory = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
+		if (memory == nullptr)
+			return false;
+		auto* buffer = ::GlobalLock(memory);
+		if (buffer == nullptr)
+		{
+			::GlobalFree(memory);
+			return false;
+		}
+		memcpy(buffer, text.GetString(), bytes);
+		::GlobalUnlock(memory);
+		if (owner.OpenClipboard())
+		{
+			const bool copied = ::EmptyClipboard() && ::SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+			::CloseClipboard();
+			if (copied)
+				return true;
+		}
+		::GlobalFree(memory);
+		return false;
+	}
+}
+
+void ViewdbWave::on_edit_copy()
+{
+	if (m_options_view_data_ == nullptr || !m_data_list_ctrl.GetSafeHwnd() || m_data_list_ctrl.GetItemCount() == 0)
+		return;
+
+	DlgCopyAs dialog(this);
+	dialog.set_table_export();
+	dialog.b_graphics = m_options_view_data_->b_graphics;
+	dialog.m_n_abscissa = max(120, m_options_view_data_->hz_resolution);
+	dialog.m_n_ordinates = max(100, m_options_view_data_->vt_resolution);
+	if (dialog.DoModal() != IDOK)
+		return;
+	m_options_view_data_->b_graphics = dialog.b_graphics;
+	m_options_view_data_->hz_resolution = dialog.m_n_abscissa;
+	m_options_view_data_->vt_resolution = dialog.m_n_ordinates;
+
+	const int first = m_data_list_ctrl.GetTopIndex();
+	const int last = min(m_data_list_ctrl.GetItemCount() - 1,
+		first + max(1, m_data_list_ctrl.GetCountPerPage()) - 1);
+	m_data_list_ctrl.UpdateWindow();
+	if (!m_data_list_ctrl.get_cached_row(first) || !m_data_list_ctrl.get_cached_row(last))
+		m_data_list_ctrl.update_cache(first, last);
+	const int mode = m_data_list_ctrl.infos.display_mode;
+
+	struct Column
+	{
+		int id;
+		int width;
+		CString label;
+	};
+	std::vector<Column> columns;
+	int table_width = 0;
+	auto* header = m_data_list_ctrl.GetHeaderCtrl();
+	if (header == nullptr)
+		return;
+	const int count = header->GetItemCount();
+	std::vector<int> order(count);
+	if (!m_data_list_ctrl.GetColumnOrderArray(order.data(), count))
+		return;
+	for (const int column : order)
+	{
+		const int width = m_data_list_ctrl.GetColumnWidth(column);
+		if (column == 0 || width <= 0)
+			continue;
+		TCHAR label[128]{};
+		LVCOLUMN info{};
+		info.mask = LVCF_TEXT;
+		info.pszText = label;
+		info.cchTextMax = _countof(label);
+		if (m_data_list_ctrl.GetColumn(column, &info))
+		{
+			columns.push_back({column, width, label});
+			table_width += width;
+		}
+	}
+	if (columns.empty())
+		return;
+
+	if (!dialog.b_graphics)
+	{
+		CString text;
+		for (const auto& column : columns)
+		{
+			if (!text.IsEmpty())
+				text += _T('\t');
+			text += column.id == CTRL_COL_CURVE ? CString(_T("File")) : column.label;
+		}
+		text += _T("\r\n");
+		for (int i = first; i <= last; ++i)
+		{
+			const auto* row = m_data_list_ctrl.get_cached_row(i);
+			if (row == nullptr)
+				continue;
+			for (size_t j = 0; j < columns.size(); ++j)
+			{
+				if (j > 0)
+					text += _T('\t');
+				auto cell = database_cell(*row, columns[j].id, mode);
+				cell.Replace(_T('\t'), _T(' '));
+				cell.Replace(_T('\r'), _T(' '));
+				cell.Replace(_T('\n'), _T(' '));
+				text += cell;
+			}
+			text += _T("\r\n");
+		}
+		if (!copy_database_text(*this, text))
+			AfxMessageBox(IDS_CANNOT_ACCESS_CLIPBOARD, MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+
+	const CSize size(dialog.m_n_abscissa, dialog.m_n_ordinates);
+	DlgCopyAs::copy_graphics(*this, size, [&](CDC& dc, const CRect& page)
+	{
+		CClientDC reference(this);
+		dc.SelectStockObject(NULL_BRUSH);
+		constexpr int header_height = 22;
+		const int row_height = max(20, (page.Height() - header_height) / (last - first + 1));
+		const auto text_cell = [&](const CString& value, CRect rect)
+		{
+			rect.DeflateRect(3, 0);
+			dc.DrawText(value, &rect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+		};
+		int offset = 0;
+		for (const auto& column : columns)
+		{
+			const int left = MulDiv(offset, page.Width(), table_width);
+			offset += column.width;
+			const int right = MulDiv(offset, page.Width(), table_width);
+			if (right <= left)
+				continue;
+			const CRect caption(left, 0, right, header_height);
+			dc.Rectangle(caption);
+			text_cell(column.label, caption);
+			for (int i = first; i <= last; ++i)
+			{
+				const auto* row = m_data_list_ctrl.get_cached_row(i);
+				if (row == nullptr)
+					continue;
+				const int top = header_height + (i - first) * row_height;
+				const CRect cell(left, top, right, top + row_height);
+				dc.Rectangle(cell);
+				ChartWnd* chart = nullptr;
+				if (column.id == CTRL_COL_CURVE)
+				{
+					if (mode == 1 && row->p_data_doc != nullptr)
+						chart = row->p_chart_data_wnd;
+					else if (mode == 2 && row->p_spike_doc != nullptr)
+						chart = row->p_chart_spike_wnd;
+				}
+				if (chart != nullptr && chart->GetSafeHwnd() && cell.Width() > 2)
+				{
+					CRect plot = cell;
+					plot.DeflateRect(1, 1);
+					if (!DlgCopyAs::draw_chart(dc, reference, *chart, plot))
+						return false;
+				}
+				else
+					text_cell(database_cell(*row, column.id, mode), cell);
+			}
+		}
+		return true;
+	});
 }

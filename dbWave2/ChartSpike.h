@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <tuple>
 
 #include "ChartWnd.h"
@@ -77,6 +77,8 @@ public:
 	}
 
 	void set_spk_indexes(const int first, const int last) { index_first_spike_ = first, index_last_spike_ = last; }
+
+	bool draw_metafile(CDC& dc, const CRect& rect, bool overlay, int highlighted_spike = -1) const;
 
 	void sub_item_draw(CDC& dc, CRect& rect);
 	void sub_item_create(CWnd* parent_wnd, const CRect& rect, int i_id, int i_class, CdbWaveDoc* pdb_doc, SpikeList* spike_list);

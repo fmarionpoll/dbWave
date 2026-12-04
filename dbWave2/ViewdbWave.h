@@ -51,6 +51,7 @@ public:
 	// Generated message map functions
 protected:
 	DECLARE_MESSAGE_MAP()
+	afx_msg void on_edit_copy();
 	afx_msg void OnSize(UINT n_type, int cx, int cy);
 
 	afx_msg void on_record_page_up();

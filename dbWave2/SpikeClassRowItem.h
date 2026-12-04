@@ -36,6 +36,7 @@ public:
 	void	print(CDC* p_dc, CRect* rect1, const CRect* rect2, const CRect* rect3) const;
 	void	update_string(int i_class, int n_spikes);
 
+	const CString& get_row_comment() const { return row_comment_; }
 	ChartSpikeShape* get_chart_shape() const { return chart_spike_shape_; }
 	ChartSpikeBar* get_chart_bars() const { return chart_spike_bar_; }
 

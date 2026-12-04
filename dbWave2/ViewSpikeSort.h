@@ -213,6 +213,7 @@ public:
 	afx_msg void on_en_change_edit_right2();
 	afx_msg void on_en_change_hist_bin_ms();
 
+	afx_msg void on_edit_copy();
 	DECLARE_MESSAGE_MAP()
 	
 };

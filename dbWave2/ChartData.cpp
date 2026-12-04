@@ -978,6 +978,10 @@ void ChartData::print(CDC* p_dc, const CRect* p_rect, const BOOL b_center_line)
 	if (!is_defined())
 	{
 		p_dc->TextOut(10, 10, _T("No data"));
+		p_dc->RestoreDC(n_saved_dc);
+		p_dc->SetMapMode(old_map_mode);
+		client_rect_ = old_rect;
+		adjust_display_rect(&client_rect_);
 		return;
 	}
 
@@ -989,11 +993,11 @@ void ChartData::print(CDC* p_dc, const CRect* p_rect, const BOOL b_center_line)
 		get_smooth_data_from_doc(b_center_line);
 
 	const auto p_envelope = envelope_ptr_array_.GetAt(0);
-	p_envelope->fill_envelope_with_abscissa_ex(x_vo, x_ve, m_lx_size_);
+	p_envelope->fill_envelope_with_abscissa_ex(x_vo, x_vo + x_ve, x_ve);
 
 	// display all channels
 	auto n_elements = 0;
-	auto p_x = chan_list_item_ptr_array_[0]->p_envelope_abscissa;
+	CEnvelope* p_x = nullptr;
 	const BOOL b_poly_line = (p_dc->m_hAttribDC == nullptr) || (p_dc->GetDeviceCaps(LINECAPS) & LC_POLYLINE);
 	auto color = BLACK_COLOR;
 	const auto old_pen = p_dc->SelectObject(&pen_table_[color]);
@@ -1019,16 +1023,29 @@ void ChartData::print(CDC* p_dc, const CRect* p_rect, const BOOL b_center_line)
 		// change extent, org and color ----------------------------------------
 		const auto y_extent = chan_list_item->get_y_extent();
 		const auto y_zero = chan_list_item->get_y_zero();
+		if (y_extent == 0 || n_elements <= 0)
+			continue;
 		if (chan_list_item->get_color_index() != color)
 		{
 			color = chan_list_item->get_color_index();
 			p_dc->SelectObject(&pen_table_[color]);
 		}
-		// transform ordinates ------------------------------------------------
+		const int y_min = min(display_rect_.top, display_rect_.bottom);
+		const int y_max = max(display_rect_.top, display_rect_.bottom);
+		const int x_min = min(display_rect_.left, display_rect_.right);
+		const int x_max = max(display_rect_.left, display_rect_.right);
 		for (auto j = 0; j < n_elements; j++)
 		{
 			const auto p_point = &m_poly_points_[j];
-			p_point->y = MulDiv(p_point->y - y_zero, y_ve, y_extent) + y_vo;
+			p_point->y = MulDiv(static_cast<short>(p_point->y) - y_zero, y_ve, y_extent) + y_vo;
+			if (p_point->x < x_min)
+				p_point->x = x_min;
+			if (p_point->x > x_max)
+				p_point->x = x_max;
+			if (p_point->y < y_min)
+				p_point->y = y_min;
+			if (p_point->y > y_max)
+				p_point->y = y_max;
 		}
 		//  display points ----------------------------------------------------
 		if (b_poly_line)

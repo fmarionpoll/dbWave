@@ -32,12 +32,11 @@ void ChartSpikeBar::plot_data_to_dc_prepare_dc(CDC* p_dc)
 	if (b_erase_background_)
 		erase_background(p_dc);
 
-	p_dc->SelectObject(GetStockObject(DEFAULT_GUI_FONT));
+	p_dc->SelectStockObject(DEFAULT_GUI_FONT);
 	saved_dc_ = p_dc->SaveDC();
 	saved_background_color_ = p_dc->GetBkColor();
 
 	display_rect_ = client_rect_;
-	saved_dc_ = p_dc->SaveDC();
 
 	if (x_we_ == 1)
 	{
@@ -61,7 +60,7 @@ void ChartSpikeBar::plot_data_to_dc(CDC* p_dc)
 
 	for (long i_file = 0; i_file < n_files; i_file++)
 	{
-		if (!get_spike_list_from_file(i_file) && !b_display_all_files_)
+		if (!get_spike_list_from_file(i_file))
 		{
 			display_text_bottom_left(p_dc, cs_empty_, col_dark_gray);
 			continue;
@@ -70,7 +69,7 @@ void ChartSpikeBar::plot_data_to_dc(CDC* p_dc)
 		if (b_bottom_comment)
 			display_text_bottom_left(p_dc, cs_bottom_comment, col_blue);
 
-		display_bars(p_dc, &display_rect_);
+		display_bars(p_dc, &display_rect_, ::GetObjectType(p_dc->GetSafeHdc()) != OBJ_ENHMETADC);
 
 		if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0)
 			display_stimulus(p_dc, &display_rect_);
@@ -184,7 +183,7 @@ void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect) const
 	p_dc->SelectObject(old_pen);
 }
 
-void ChartSpikeBar::display_bars(CDC* p_dc, const CRect* rect)
+void ChartSpikeBar::display_bars(CDC* p_dc, const CRect* rect, bool update_highlights)
 {
 	// prepare loop to display spikes
 	auto* old_pen = static_cast<CPen*>(p_dc->SelectStockObject(BLACK_PEN));
@@ -193,7 +192,7 @@ void ChartSpikeBar::display_bars(CDC* p_dc, const CRect* rect)
 	{
 		int value_max, value_min;
 		p_spike_list_->get_total_max_min(TRUE, &value_max, &value_min);
-		y_we_ = value_max - value_min;
+		y_we_ = max(1, value_max - value_min);
 		y_wo_ = (value_max + value_min) / 2;
 	}
 
@@ -203,8 +202,9 @@ void ChartSpikeBar::display_bars(CDC* p_dc, const CRect* rect)
 	p_dc->LineTo(rect->right, baseline);
 
 	// prepare text
-	const auto h_font = CreateFont(10, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 2, 0, _T("SYSTEM_FIXED_FONT"));
-	const auto h_tmp = static_cast<HFONT>(p_dc->SelectObject(h_font));
+	CFont font;
+	font.CreateFont(10, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 2, 0, _T("SYSTEM_FIXED_FONT"));
+	const auto old_font = p_dc->SelectObject(&font);
 	p_dc->SetBkMode(TRANSPARENT);
 
 	// loop through all spikes of the list
@@ -271,18 +271,22 @@ void ChartSpikeBar::display_bars(CDC* p_dc, const CRect* rect)
 		}
 	}
 
-	// display selected spike
-	if (spike_selected_.spike_index >= 0)
+	if (update_highlights)
 	{
-		const Spike* spike = dbwave_doc_->get_spike(spike_selected_);
-		display_spike(spike);
-		highlight_spike(spike);
+		// display selected spike
+		if (spike_selected_.spike_index >= 0)
+		{
+			const Spike* spike = dbwave_doc_->get_spike(spike_selected_);
+			display_spike(spike);
+			highlight_spike(spike);
+		}
+		if (p_spike_list_->get_spike_flag_array_count() > 0)
+			display_flagged_spikes(TRUE);
 	}
-	if (p_spike_list_->get_spike_flag_array_count() > 0)
-		display_flagged_spikes(TRUE);
 
 	p_dc->SelectObject(old_pen);
-	DeleteObject(p_dc->SelectObject(h_tmp));
+	if (old_font != nullptr)
+		p_dc->SelectObject(old_font);
 
 
 }
@@ -663,14 +667,28 @@ void ChartSpikeBar::print(CDC* p_dc, const CRect* rect)
 	if (p_spike_list_ == nullptr || p_spike_list_->get_spikes_count() == 0)
 		return;
 
-	// set mapping mode and viewport
-	const auto n_saved_dc = p_dc->SaveDC(); // save display context
-	display_bars(p_dc, rect);
+	const auto n_saved_dc = p_dc->SaveDC();
+	const auto old_y_vo = y_vo_;
+	const auto old_y_ve = y_ve_;
+	y_vo_ = rect->top + rect->Height() / 2;
+	y_ve_ = rect->Height() > 0 ? -rect->Height() : -1;
 
-	if (dbwave_doc_->m_p_spk_doc->m_stimulus_intervals.n_items > 0)
+	display_bars(p_dc, rect, false);
+
+	if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0)
 		display_stimulus(p_dc, rect);
 
+	y_vo_ = old_y_vo;
+	y_ve_ = old_y_ve;
 	p_dc->RestoreDC(n_saved_dc);
+}
+
+bool ChartSpikeBar::draw_metafile_bars(CDC& dc, const CRect& rect, int highlighted_spike) const
+{
+	const bool rendered = draw_metafile(dc, rect, false, highlighted_spike);
+	if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0 && l_last_ > l_first_)
+		display_stimulus(&dc, &rect);
+	return rendered;
 }
 
 void ChartSpikeBar::Serialize(CArchive& archive)

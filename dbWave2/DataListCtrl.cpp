@@ -309,6 +309,16 @@ void DataListCtrl::cache_build_rows(const int new1, const int index_first, int n
 	}
 }
 
+const DataListCtrl_Row* DataListCtrl::get_cached_row(int index) const
+{
+	if (rows_.IsEmpty())
+		return nullptr;
+	const auto offset = index - rows_.GetAt(0)->index;
+	if (offset < 0 || offset >= rows_.GetSize() || rows_.GetAt(offset)->index != index)
+		return nullptr;
+	return rows_.GetAt(offset);
+}
+
 void DataListCtrl::update_cache(int index_first, int index_last)
 {
 	const auto rows_count = cache_adjust_boundaries(index_first, index_last);

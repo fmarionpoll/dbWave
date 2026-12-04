@@ -212,11 +212,15 @@ void ChartWnd::OnPaint()
 {
 	CPaintDC dc(this);
 	dc.IntersectClipRect(&client_rect_);
+	paint_contents(&dc);
+}
 
+void ChartWnd::paint_contents(CDC* p_dc)
+{
 	if (!b_use_dib_)
-		plot_data_to_dc(&dc);
+		plot_data_to_dc(p_dc);
 	else
-		plot_to_bitmap(&dc);
+		plot_to_bitmap(p_dc);
 }
 
 void ChartWnd::plot_data_to_dc(CDC* p_dc)
