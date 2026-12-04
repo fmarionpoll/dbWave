@@ -259,7 +259,7 @@
       <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <GenerateDebugInformation>DebugFastLink</GenerateDebugInformation>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <ProgramDatabaseFile>$(TargetDir)$(TargetName).pdb</ProgramDatabaseFile>
       <SubSystem>Windows</SubSystem>
       <RandomizedBaseAddress>false</RandomizedBaseAddress>
@@ -791,6 +791,7 @@
     <ClCompile Include="Controls\InPlaceEdit.cpp" />
     <ClCompile Include="DlgOverwriteFileOptions.cpp" />
     <ClCompile Include="DlgPrintDataComments.cpp" />
+    <ClCompile Include="DlgSyncFields.cpp" />
     <ClCompile Include="GridCtrl\GridDefaultCell.cpp" />
     <ClCompile Include="GridCtrl\GridInPlaceList.cpp" />
     <ClCompile Include="PaneldbFilterToolBar.cpp" />
@@ -1381,6 +1382,8 @@
     <ClInclude Include="DataListCtrl_Infos.h" />
     <ClInclude Include="DlgOverwriteFileOptions.h" />
     <ClInclude Include="DlgPrintDataComments.h" />
+    <ClInclude Include="DlgSyncFields.h" />
+    <ClInclude Include="SyncFieldFlags.h" />
     <ClInclude Include="GridCtrl\GridDefaultCell.h" />
     <ClInclude Include="GridCtrl\GridDefines.h" />
     <ClInclude Include="GridCtrl\GridInPlaceList.h" />

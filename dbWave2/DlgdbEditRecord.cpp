@@ -9,6 +9,7 @@
 #include "DlgdbEditRecord.h"
 
 #include "dbWave_constants.h"
+#include "DlgSyncFields.h"
 #include "FilenameCleanupUtils.h"
 
 #ifdef _DEBUG
@@ -523,13 +524,16 @@ void DlgdbEditRecord::on_bn_clicked_button_expt2()
 void DlgdbEditRecord::on_bn_clicked_synchro_single()
 {
 	update_database_from_dialog();
-	m_pdb_doc->synchronize_source_infos(FALSE);
+	DlgSyncFields dlg(SyncDirection::db_to_files);
+	if (dlg.DoModal() != IDOK)
+		return;
+	const BOOL b_all = dlg.flags.scope == SyncScope::all_records;
+	m_pdb_doc->synchronize_source_infos(b_all, dlg.flags);
 }
 
 void DlgdbEditRecord::on_bn_clicked_synchro_all()
 {
-	update_database_from_dialog();
-	m_pdb_doc->synchronize_source_infos(TRUE);
+	on_bn_clicked_synchro_single();
 }
 
 void DlgdbEditRecord::on_bn_clicked_previous()

@@ -47,6 +47,7 @@
 #include "DlgLoadSaveOptions.h"
 #include "DlgPrintMargins.h"
 #include "DlgdbEditRecord.h"
+#include "DlgSyncFields.h"
 #include "FilenameCleanupUtils.h"
 
 #ifdef _DEBUG
@@ -80,8 +81,8 @@ BEGIN_MESSAGE_MAP(CChildFrame, CMDIChildWndEx)
 	ON_COMMAND(ID_TOOLS_REMOVE_ARTEFACT_FILES, &CChildFrame::on_tools_remove_artefact_files)
 	ON_COMMAND(ID_TOOLS_RESTORE_DELETED_FILES, &CChildFrame::on_tools_restore_deleted_files)
 	ON_COMMAND(ID_TOOLS_CHECK_CONSISTENCY, &CChildFrame::on_tools_check_file_lists_consistency)
-	ON_COMMAND(ID_TOOLS_SYNCHRO_CURRENT_FILE, &CChildFrame::on_tools_synchronize_source_information_current_file)
-	ON_COMMAND(ID_TOOLS_SYNCHRO_ALL_FILES, &CChildFrame::on_tools_synchronize_source_information_all_files)
+	ON_COMMAND(ID_TOOLS_SYNC_DB_TO_FILES, &CChildFrame::on_tools_sync_db_to_files)
+	ON_COMMAND(ID_TOOLS_SYNC_FILES_TO_DB, &CChildFrame::on_tools_sync_files_to_db)
 	ON_COMMAND(ID_TOOLS_TRANSFER_FILES, &CChildFrame::on_tools_copy_all_project_files)
 	ON_COMMAND(ID_TOOLS_IMPORT_DATA_FILES, &CChildFrame::on_tools_import_data_files)
 	ON_COMMAND(ID_TOOLS_IMPORT_SPIKE_FILES, &CChildFrame::on_tools_import_spike_files)
@@ -560,22 +561,31 @@ void CChildFrame::on_tools_restore_deleted_files()
 	p_db_wave_doc->UpdateAllViews(nullptr, HINT_REQUERY, nullptr);
 }
 
-void CChildFrame::on_tools_synchronize_source_information_current_file()
+void CChildFrame::on_tools_sync_db_to_files()
 {
-	CdbWaveDoc* p_dbWave_doc = CdbWaveDoc::get_active_mdi_document();
-	if (p_dbWave_doc == nullptr)
-		return;
-	p_dbWave_doc->synchronize_source_infos(FALSE);
-	p_dbWave_doc->UpdateAllViews(nullptr, HINT_REQUERY, nullptr);
+	run_synchronize_dialog(SyncDirection::db_to_files);
 }
 
-void CChildFrame::on_tools_synchronize_source_information_all_files()
+void CChildFrame::on_tools_sync_files_to_db()
 {
-	CdbWaveDoc* p_dbWave_doc = CdbWaveDoc::get_active_mdi_document();
-	if (p_dbWave_doc == nullptr)
+	run_synchronize_dialog(SyncDirection::files_to_db);
+}
+
+void CChildFrame::run_synchronize_dialog(const SyncDirection direction)
+{
+	CdbWaveDoc* p_db_wave_doc = CdbWaveDoc::get_active_mdi_document();
+	if (p_db_wave_doc == nullptr)
 		return;
-	p_dbWave_doc->synchronize_source_infos(TRUE);
-	p_dbWave_doc->UpdateAllViews(nullptr, HINT_REQUERY, nullptr);
+
+	DlgSyncFields dlg(direction);
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	const BOOL b_all = dlg.flags.scope == SyncScope::all_records;
+	if (direction == SyncDirection::db_to_files)
+		p_db_wave_doc->synchronize_source_infos(b_all, dlg.flags);
+	else
+		p_db_wave_doc->refresh_database_from_source_infos(b_all, dlg.flags);
 }
 
 void CChildFrame::on_tools_remove_artefact_files()
@@ -1117,17 +1127,18 @@ void CChildFrame::on_tools_remove_unused()
 
 void CChildFrame::on_tools_import()
 {
-	// TODO: Add your command handler code here
+	// Ribbon/menu parent id only — real work is on ID_TOOLS_IMPORT_* children.
 }
 
 void CChildFrame::on_tools_synchro()
 {
-	// TODO: Add your command handler code here
+	// Ribbon parent id (DEFAULT_COMMAND=FALSE): keeps the Synchronize button enabled
+	// so its drop-down (DB↔files) can be opened. No direct action.
 }
 
 void CChildFrame::on_tools_garbage()
 {
-	// TODO: Add your command handler code here
+	// Ribbon parent id for Utilities/Database: drop-down holds the real commands.
 }
 
 #define MAX_CFileDialog_FILE_COUNT 99

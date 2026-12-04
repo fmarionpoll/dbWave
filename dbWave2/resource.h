@@ -945,11 +945,11 @@
 #define ID_TOOLS_DETECT_PARMS           33005
 #define ID_TOOLS_DETECT                 33006
 #define ID_TOOLS_CHECK_CONSISTENCY      33007
-#define ID_TOOLS_SYNCHRO_ALL_FILES      33008
-#define ID_TOOLS_SYNCHRO_CURRENT_FILE   33009
 #define ID_BUTTON2                      33010
 #define ID_TOOLS_IMPORT_PROJECT         33010
+#define ID_TOOLS_REFRESH_DB_FROM_FILES_CURREN 33010
 #define ID_BUTTON3                      33011
+#define ID_TOOLS_REFRESH_DB_FROM_FILES_ALL 33011
 #define ID_BUTTON4                      33012
 #define ID_VIEW_CURSOR_MODE_ZOOMIN      33024
 #define ID_VIEW_CURSOR_MODE_NORMAL      33025
@@ -974,6 +974,7 @@
 #define ID_BUTTON_PREVIOUS              33069
 #define ID_BUTTON_NEXT                  33070
 #define ID_ACTIVE_COLUMN                33071
+#define ID_TOOLS_REFRESH_DB_FROM_FILES_CURRENT 33072
 #define ID_TOOLS_IMPORT                 33097
 #define ID_TOOLS_PATHS_RELATIVE         33099
 #define ID_TOOLS_PATHS_ABSOLUTE         33100
@@ -983,6 +984,30 @@
 #define ID_TOOLS_REMOVE_UNUSED          33114
 #define ID_TOOLS_GARBAGE                33117
 #define ID_TOOLS_CLEANUP_FILENAMES      33118
+#define ID_TOOLS_SYNC_DB_TO_FILES       33073
+#define ID_TOOLS_SYNC_FILES_TO_DB       33074
+#define IDD_SYNC_FIELDS                 580
+#define IDC_SYNC_SCOPE_CURRENT          1542
+#define IDC_SYNC_SCOPE_ALL              1543
+#define IDC_SYNC_ACQ_DATE               1544
+#define IDC_SYNC_EXPERIMENT             1545
+#define IDC_SYNC_MORE                   1546
+#define IDC_SYNC_OPERATOR               1547
+#define IDC_SYNC_INSECT                 1548
+#define IDC_SYNC_STRAIN                 1549
+#define IDC_SYNC_SEX                    1550
+#define IDC_SYNC_LOCATION               1551
+#define IDC_SYNC_SENSILLUM              1552
+#define IDC_SYNC_STIMULUS               1553
+#define IDC_SYNC_CONC                   1554
+#define IDC_SYNC_STIMULUS2              1555
+#define IDC_SYNC_CONC2                  1556
+#define IDC_SYNC_INSECT_ID              1557
+#define IDC_SYNC_SENSILLUM_ID           1558
+#define IDC_SYNC_REPEAT                 1559
+#define IDC_SYNC_REPEAT2                1560
+#define IDC_SYNC_SELECT_ALL             1561
+#define IDC_SYNC_CLEAR_ALL              1562
 #define AFX_IDS_IDLEMESSAGE2            57345
 #define AFX_IDS_IDLEMESSAGE3            57346
 #define AFX_IDS_HELPMODEMESSAGE2        57347
@@ -992,9 +1017,9 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_3D_CONTROLS                     1
-#define _APS_NEXT_RESOURCE_VALUE        580
-#define _APS_NEXT_COMMAND_VALUE         33072
-#define _APS_NEXT_CONTROL_VALUE         1542
+#define _APS_NEXT_RESOURCE_VALUE        581
+#define _APS_NEXT_COMMAND_VALUE         33075
+#define _APS_NEXT_CONTROL_VALUE         1563
 #define _APS_NEXT_SYMED_VALUE           555
 #endif
 #endif

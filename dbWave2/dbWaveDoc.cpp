@@ -1581,50 +1581,61 @@ boolean CdbWaveDoc::file_exists(const CString & file_name)
 
 void CdbWaveDoc::synchronize_source_infos(const BOOL b_all)
 {
-	// save current index position - restore on exit
+	synchronize_source_infos(b_all, SyncFieldFlags::all_checked());
+}
+
+void CdbWaveDoc::synchronize_source_infos(const BOOL b_all, const SyncFieldFlags& flags)
+{
+	if (!flags.any_checked())
+		return;
+
 	const auto current_file = db_get_current_record_position();
 
-	// make sure there are objects to read / write data and spike files
-	if (m_p_data_doc == nullptr) 
+	if (m_p_data_doc == nullptr)
 	{
 		m_p_data_doc = new AcqDataDoc;
 		ASSERT(m_p_data_doc != NULL);
 	}
-	if (m_p_spk_doc == nullptr) // spike doc
+	if (m_p_spk_doc == nullptr)
 	{
 		m_p_spk_doc = new CSpikeDoc;
 		ASSERT(m_p_spk_doc != NULL);
 	}
 
-	// do only one iteration?
-	if (!b_all)
+	auto process_current = [this, &flags]()
 	{
 		CWaveFormat* wave_format;
-		// process data file
 		if (!current_data_file_name_.IsEmpty())
 		{
 			const auto p_dat = open_current_data_file();
-			ASSERT(p_dat != nullptr);
-			wave_format = p_dat->get_wave_format();
-			if (update_waveformat_from_database(wave_format)) {
-				if (!p_dat->acq_save_data_descriptors()) {
-					AfxMessageBox(_T("Error saving data descriptors\n"), MB_OK);
+			if (p_dat != nullptr)
+			{
+				wave_format = p_dat->get_wave_format();
+				if (update_waveformat_from_database(wave_format, flags))
+				{
+					if (!p_dat->acq_save_data_descriptors())
+						AfxMessageBox(_T("Error saving data descriptors\n"), MB_OK);
 				}
 			}
 		}
-		// process spike file
 		if (!current_spike_file_name_.IsEmpty())
 		{
 			const auto p_spk = open_current_spike_file();
-			ASSERT(p_spk != nullptr);
-			wave_format = &(m_p_spk_doc->m_wave_format);
-			if (update_waveformat_from_database(wave_format))
-				m_p_spk_doc->OnSaveDocument(current_spike_file_name_);
+			if (p_spk != nullptr)
+			{
+				wave_format = &(m_p_spk_doc->m_wave_format);
+				if (update_waveformat_from_database(wave_format, flags))
+					m_p_spk_doc->OnSaveDocument(current_spike_file_name_);
+			}
 		}
+	};
+
+	if (!b_all)
+	{
+		process_current();
 		return;
 	}
 
-	// prepare progress dialog box
 	DlgProgress dlg;
 	dlg.Create();
 	dlg.set_step(1);
@@ -1633,43 +1644,20 @@ void CdbWaveDoc::synchronize_source_infos(const BOOL b_all)
 	const auto n_files = db_get_records_count();
 	auto i_file = 1;
 
-	// got to the first pRecord
 	db_table->m_main_table_set.MoveFirst();
 	dlg.set_pos(0);
 
 	while (!db_table->m_main_table_set.IsEOF())
 	{
 		db_table->get_current_record_file_names();
-		// check if user wants to stop
 		if (dlg.check_cancel_button())
 			if (AfxMessageBox(_T("Are you sure you want to Cancel?"), MB_YESNO) == IDYES)
 				break;
 		cs_comment.Format(_T("Processing file [%i / %i]"), i_file, n_files);
 		dlg.set_status(cs_comment);
 
-		CWaveFormat* p_wave_format;
-		// process data file
-		if (!current_data_file_name_.IsEmpty())
-		{
-			const auto p_dat = open_current_data_file();
-			ASSERT(p_dat != nullptr);
-			p_wave_format = m_p_data_doc->get_wave_format();
-			if (update_waveformat_from_database(p_wave_format))
-			{
-				if (!m_p_data_doc->acq_save_data_descriptors())
-					AfxMessageBox(_T("Error saving data descriptors\n"), MB_OK);
-			}
-		}
-		// process spike file
-		if (!current_spike_file_name_.IsEmpty())
-		{
-			const auto p_spk = open_current_spike_file();
-			ASSERT(p_spk != nullptr);
-			p_wave_format = &(m_p_spk_doc->m_wave_format);
-			if (update_waveformat_from_database(p_wave_format))
-				m_p_spk_doc->OnSaveDocument(current_spike_file_name_);
-		}
-		// move to next pRecord
+		process_current();
+
 		db_table->m_main_table_set.MoveNext();
 		i_file++;
 		if (MulDiv(i_file, 100, n_files) > i_step)
@@ -1680,36 +1668,161 @@ void CdbWaveDoc::synchronize_source_infos(const BOOL b_all)
 	}
 	db_table->m_main_table_set.MoveFirst();
 	db_table->get_current_record_file_names();
-
-	// restore current data position
 	db_set_current_record_position(current_file);
 }
 
-BOOL CdbWaveDoc::update_waveformat_from_database(CWaveFormat * p_wave_format) const
+void CdbWaveDoc::refresh_database_from_source_infos(const BOOL b_all, const SyncFieldFlags& flags)
+{
+	if (!flags.any_checked())
+		return;
+
+	const auto current_file = db_get_current_record_position();
+
+	if (m_p_data_doc == nullptr)
+	{
+		m_p_data_doc = new AcqDataDoc;
+		ASSERT(m_p_data_doc != NULL);
+	}
+	if (m_p_spk_doc == nullptr)
+	{
+		m_p_spk_doc = new CSpikeDoc;
+		ASSERT(m_p_spk_doc != NULL);
+	}
+
+	auto process_current = [this, &flags]()
+	{
+		CWaveFormat* wave_format = nullptr;
+		if (!current_data_file_name_.IsEmpty())
+		{
+			const auto p_dat = open_current_data_file();
+			if (p_dat != nullptr)
+				wave_format = p_dat->get_wave_format();
+		}
+		if (wave_format == nullptr && !current_spike_file_name_.IsEmpty())
+		{
+			const auto p_spk = open_current_spike_file();
+			if (p_spk != nullptr)
+				wave_format = &(m_p_spk_doc->m_wave_format);
+		}
+		if (wave_format == nullptr)
+			return;
+
+		try
+		{
+			db_table->m_main_table_set.Edit();
+			db_table->transfer_wave_format_data_to_record(wave_format, flags);
+			db_table->m_main_table_set.Update();
+		}
+		catch (CDaoException* e)
+		{
+			DisplayDaoException(e, 18);
+			e->Delete();
+		}
+	};
+
+	if (!b_all)
+	{
+		process_current();
+		UpdateAllViews(nullptr, HINT_REQUERY, nullptr);
+		return;
+	}
+
+	DlgProgress dlg;
+	dlg.Create();
+	dlg.set_step(1);
+	auto i_step = 0;
+	CString cs_comment;
+	const auto n_files = db_get_records_count();
+	auto i_file = 1;
+
+	db_table->m_main_table_set.MoveFirst();
+	dlg.set_pos(0);
+
+	while (!db_table->m_main_table_set.IsEOF())
+	{
+		db_table->get_current_record_file_names();
+		if (dlg.check_cancel_button())
+			if (AfxMessageBox(_T("Are you sure you want to Cancel?"), MB_YESNO) == IDYES)
+				break;
+		cs_comment.Format(_T("Refreshing record [%i / %i]"), i_file, n_files);
+		dlg.set_status(cs_comment);
+
+		process_current();
+
+		db_table->m_main_table_set.MoveNext();
+		i_file++;
+		if (MulDiv(i_file, 100, n_files) > i_step)
+		{
+			dlg.step_it();
+			i_step = MulDiv(i_file, 100, n_files);
+		}
+	}
+	db_table->m_main_table_set.MoveFirst();
+	db_table->get_current_record_file_names();
+	db_set_current_record_position(current_file);
+	UpdateAllViews(nullptr, HINT_REQUERY, nullptr);
+}
+
+BOOL CdbWaveDoc::update_waveformat_from_database(CWaveFormat* p_wave_format) const
+{
+	return update_waveformat_from_database(p_wave_format, SyncFieldFlags::all_checked());
+}
+
+BOOL CdbWaveDoc::update_waveformat_from_database(CWaveFormat* p_wave_format, const SyncFieldFlags& flags) const
 {
 	auto b_changed = FALSE;
 
-	b_changed = db_table->get_record_value_string(CH_EXPT_ID, p_wave_format->cs_comment);
-	b_changed |= db_table->get_record_value_string(CH_MORE, p_wave_format->cs_more_comment);
-	b_changed |= db_table->get_record_value_string(CH_OPERATOR_ID, p_wave_format->cs_operator);
-	b_changed |= db_table->get_record_value_string(CH_INSECT_ID, p_wave_format->cs_insect_name);
-	b_changed |= db_table->get_record_value_string(CH_STRAIN_ID, p_wave_format->cs_strain);
-	b_changed |= db_table->get_record_value_string(CH_SEX_ID, p_wave_format->cs_sex);
-	b_changed |= db_table->get_record_value_string(CH_LOCATION_ID, p_wave_format->cs_location);
-	b_changed |= db_table->get_record_value_string(CH_SENSILLUM_ID, p_wave_format->cs_sensillum);
-	b_changed |= db_table->get_record_value_string(CH_STIM_ID, p_wave_format->cs_stimulus);
-	b_changed |= db_table->get_record_value_string(CH_CONC_ID, p_wave_format->cs_concentration);
-	b_changed |= db_table->get_record_value_string(CH_STIM2_ID, p_wave_format->cs_stimulus2);
-	b_changed |= db_table->get_record_value_string(CH_CONC2_ID, p_wave_format->cs_concentration2);
-	b_changed |= db_table->get_record_value_long(CH_IDINSECT, p_wave_format->insect_id);
-	b_changed |= db_table->get_record_value_long(CH_IDSENSILLUM, p_wave_format->sensillum_id);
-	b_changed |= db_table->get_record_value_long(CH_REPEAT, p_wave_format->repeat);
-	b_changed |= db_table->get_record_value_long(CH_REPEAT2, p_wave_format->repeat2);
+	if (flags.b_acq_date_time)
+	{
+		const auto& o_time = db_table->m_main_table_set.m_table_acq_date;
+		const CTime t(o_time.GetYear(), o_time.GetMonth(), o_time.GetDay(),
+		              o_time.GetHour(), o_time.GetMinute(), o_time.GetSecond());
+		if (t != p_wave_format->acquisition_time)
+		{
+			p_wave_format->acquisition_time = t;
+			b_changed = TRUE;
+		}
+	}
+	if (flags.b_experiment)
+		b_changed |= db_table->get_record_value_string(CH_EXPT_ID, p_wave_format->cs_comment);
+	if (flags.b_more_comment)
+		b_changed |= db_table->get_record_value_string(CH_MORE, p_wave_format->cs_more_comment);
+	if (flags.b_operator)
+		b_changed |= db_table->get_record_value_string(CH_OPERATOR_ID, p_wave_format->cs_operator);
+	if (flags.b_insect)
+		b_changed |= db_table->get_record_value_string(CH_INSECT_ID, p_wave_format->cs_insect_name);
+	if (flags.b_strain)
+		b_changed |= db_table->get_record_value_string(CH_STRAIN_ID, p_wave_format->cs_strain);
+	if (flags.b_sex)
+		b_changed |= db_table->get_record_value_string(CH_SEX_ID, p_wave_format->cs_sex);
+	if (flags.b_location)
+		b_changed |= db_table->get_record_value_string(CH_LOCATION_ID, p_wave_format->cs_location);
+	if (flags.b_sensillum)
+		b_changed |= db_table->get_record_value_string(CH_SENSILLUM_ID, p_wave_format->cs_sensillum);
+	if (flags.b_stimulus)
+		b_changed |= db_table->get_record_value_string(CH_STIM_ID, p_wave_format->cs_stimulus);
+	if (flags.b_concentration)
+		b_changed |= db_table->get_record_value_string(CH_CONC_ID, p_wave_format->cs_concentration);
+	if (flags.b_stimulus2)
+		b_changed |= db_table->get_record_value_string(CH_STIM2_ID, p_wave_format->cs_stimulus2);
+	if (flags.b_concentration2)
+		b_changed |= db_table->get_record_value_string(CH_CONC2_ID, p_wave_format->cs_concentration2);
+	if (flags.b_insect_id)
+		b_changed |= db_table->get_record_value_long(CH_IDINSECT, p_wave_format->insect_id);
+	if (flags.b_sensillum_id)
+		b_changed |= db_table->get_record_value_long(CH_IDSENSILLUM, p_wave_format->sensillum_id);
+	if (flags.b_repeat)
+		b_changed |= db_table->get_record_value_long(CH_REPEAT, p_wave_format->repeat);
+	if (flags.b_repeat2)
+		b_changed |= db_table->get_record_value_long(CH_REPEAT2, p_wave_format->repeat2);
 
-	const auto n_per_cycle = static_cast<int>(static_cast<float>(m_p_spk_doc->m_stimulus_intervals.n_items) / 2.f
-		/ m_p_spk_doc->get_acq_duration() / 8.192f);
-	b_changed |= (n_per_cycle != m_p_spk_doc->m_stimulus_intervals.n_per_cycle);
-	m_p_spk_doc->m_stimulus_intervals.n_per_cycle = n_per_cycle;
+	if (m_p_spk_doc != nullptr && m_p_spk_doc->get_acq_duration() > 0.f)
+	{
+		const auto n_per_cycle = static_cast<int>(static_cast<float>(m_p_spk_doc->m_stimulus_intervals.n_items) / 2.f
+			/ m_p_spk_doc->get_acq_duration() / 8.192f);
+		b_changed |= (n_per_cycle != m_p_spk_doc->m_stimulus_intervals.n_per_cycle);
+		m_p_spk_doc->m_stimulus_intervals.n_per_cycle = n_per_cycle;
+	}
 
 	return b_changed;
 }

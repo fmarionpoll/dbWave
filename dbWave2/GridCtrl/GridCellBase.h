@@ -63,8 +63,8 @@ using GV_ITEM = struct _GV_ITEM
 	UINT nState = 0; // cell state (focus/hilighted etc)
 	DWORD nFormat = 0; // Format of cell
 	int iImage = 0; // index of the list view item’s icon
-	COLORREF crBkClr; // Background colour (or CLR_DEFAULT)
-	COLORREF crFgClr; // Forground colour (or CLR_DEFAULT)
+	COLORREF crBkClr = 0x00FFFFFF; // Background colour (or CLR_DEFAULT)
+	COLORREF crFgClr = 0x00FFFFFF; // Forground colour (or CLR_DEFAULT)
 	LPARAM lParam; // 32-bit value to associate with item
 	LOGFONT lfFont{}; // Cell font
 	UINT nMargin = 0; // Internal cell margin

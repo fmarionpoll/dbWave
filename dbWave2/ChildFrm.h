@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SyncFieldFlags.h"
+
 class CChildFrame : public CMDIChildWndEx
 {
 	DECLARE_DYNCREATE(CChildFrame)
@@ -55,8 +57,8 @@ public:
 	afx_msg void on_tools_remove_missing_files();
 	afx_msg void on_tools_remove_duplicate_files();
 	afx_msg void on_tools_restore_deleted_files();
-	afx_msg void on_tools_synchronize_source_information_current_file();
-	afx_msg void on_tools_synchronize_source_information_all_files();
+	afx_msg void on_tools_sync_db_to_files();
+	afx_msg void on_tools_sync_files_to_db();
 	afx_msg void on_tools_remove_artefact_files();
 	afx_msg void on_tools_check_file_lists_consistency();
 	afx_msg void on_tools_import_atl_files();
@@ -76,6 +78,8 @@ public:
 	afx_msg void on_tools_garbage();
 	afx_msg void on_tools_compact_database();
 	afx_msg void on_tools_cleanup_filenames();
+
+	void run_synchronize_dialog(SyncDirection direction);
 
 	DECLARE_MESSAGE_MAP()
 };

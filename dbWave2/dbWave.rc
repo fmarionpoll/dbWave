@@ -610,6 +610,38 @@ BEGIN
     EDITTEXT        IDC_FONTSIZE,93,101,28,13,ES_AUTOHSCROLL
 END
 
+IDD_SYNC_FIELDS DIALOGEX 0, 0, 280, 248
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Synchronize fields"
+FONT 8, "MS Sans Serif", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Records",IDC_STATIC,7,7,160,36
+    CONTROL         "&Current record",IDC_SYNC_SCOPE_CURRENT,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,14,18,70,10
+    CONTROL         "&All records",IDC_SYNC_SCOPE_ALL,"Button",BS_AUTORADIOBUTTON,90,18,60,10
+    GROUPBOX        "Fields",IDC_STATIC,7,48,266,170
+    CONTROL         "Acquisition date && time",IDC_SYNC_ACQ_DATE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,62,120,10
+    CONTROL         "Experiment",IDC_SYNC_EXPERIMENT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,76,80,10
+    CONTROL         "More comment",IDC_SYNC_MORE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,90,80,10
+    CONTROL         "Operator",IDC_SYNC_OPERATOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,104,80,10
+    CONTROL         "Insect",IDC_SYNC_INSECT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,118,80,10
+    CONTROL         "Strain",IDC_SYNC_STRAIN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,132,80,10
+    CONTROL         "Sex",IDC_SYNC_SEX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,146,80,10
+    CONTROL         "Location",IDC_SYNC_LOCATION,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,160,80,10
+    CONTROL         "Sensillum",IDC_SYNC_SENSILLUM,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,174,80,10
+    CONTROL         "Stimulus",IDC_SYNC_STIMULUS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,62,80,10
+    CONTROL         "Concentration",IDC_SYNC_CONC,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,76,90,10
+    CONTROL         "Stimulus 2",IDC_SYNC_STIMULUS2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,90,80,10
+    CONTROL         "Concentration 2",IDC_SYNC_CONC2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,104,90,10
+    CONTROL         "Insect ID",IDC_SYNC_INSECT_ID,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,118,80,10
+    CONTROL         "Sensillum ID",IDC_SYNC_SENSILLUM_ID,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,132,80,10
+    CONTROL         "Repeat",IDC_SYNC_REPEAT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,146,80,10
+    CONTROL         "Repeat 2",IDC_SYNC_REPEAT2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,145,160,80,10
+    PUSHBUTTON      "Select &all",IDC_SYNC_SELECT_ALL,7,224,55,14
+    PUSHBUTTON      "C&lear all",IDC_SYNC_CLEAR_ALL,68,224,55,14
+    DEFPUSHBUTTON   "OK",IDOK,168,224,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,223,224,50,14
+END
+
 IDD_OPTIONSPRINTDATADRAW DIALOG 150, 130, 169, 109
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 CAPTION "Draw area options"
@@ -1741,6 +1773,14 @@ BEGIN
     BEGIN
     END
 
+    IDD_SYNC_FIELDS, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 273
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 241
+    END
+
     IDD_OPTIONSPRINTDATADRAW, DIALOG
     BEGIN
         LEFTMARGIN, 15
@@ -2361,8 +2401,8 @@ IDR_SPIKE_CLASS_PROPERTIES BITMAP                  "res\\properti.bmp"
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 4,2025,8,15
- PRODUCTVERSION 4,2025,8,15
+ FILEVERSION 4,2026,7,19
+ PRODUCTVERSION 4,2026,7,19
  FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -2379,12 +2419,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "AgroParisTech -IDEEV- EGCE UMR 9191 (CNRS-Paris Saclay-IRD)"
             VALUE "FileDescription", "Database-oriented  data acquisition and analysis for extracellular electrophysiology"
-            VALUE "FileVersion", "4.2025.8.15"
+            VALUE "FileVersion", "4.2026.7.19"
             VALUE "InternalName", "dbWave2"
             VALUE "LegalCopyright", "Copyright (C) 2022-2028"
             VALUE "OriginalFilename", "dbWave2.exe"
             VALUE "ProductName", " dbWave Application"
-            VALUE "ProductVersion", "4.2025.8.15"
+            VALUE "ProductVersion", "4.2026.7.19"
         END
     END
     BLOCK "VarFileInfo"
@@ -2984,10 +3024,10 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "Clean up &filename spaces...", ID_TOOLS_CLEANUP_FILENAMES
         END
-        POPUP "&Upload database infos into data files"
+        POPUP "&Synchronize"
         BEGIN
-            MENUITEM "&Current file",               ID_TOOLS_SYNCHRO_CURRENT_FILE
-            MENUITEM "&All files",                  ID_TOOLS_SYNCHRO_ALL_FILES
+            MENUITEM "Database to data &files...",  ID_TOOLS_SYNC_DB_TO_FILES
+            MENUITEM "Data files to &database...",  ID_TOOLS_SYNC_FILES_TO_DB
         END
         MENUITEM "&Copy database, data and spike files to a new directory...", ID_TOOLS_TRANSFER_FILES
     END
@@ -3993,10 +4033,10 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_TOOLS_SYNCHRO_ALL_FILES 
-                            "Synchronize information of all records of the database into data files"
-    ID_TOOLS_SYNCHRO_CURRENT_FILE 
-                            "Synchronize infos from current record with that of the corresponding data file"
+    ID_TOOLS_SYNC_DB_TO_FILES 
+                            "Copy selected database fields into the corresponding data files"
+    ID_TOOLS_SYNC_FILES_TO_DB 
+                            "Refresh selected database fields from values stored in the data files"
 END
 
 STRINGTABLE

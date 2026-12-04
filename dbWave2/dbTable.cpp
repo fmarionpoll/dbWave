@@ -1070,42 +1070,72 @@ BOOL CdbTable::import_record_from_database(CdbTable* p_external_db_table)
 
 void CdbTable::transfer_wave_format_data_to_record(const CWaveFormat* p_wave_format)
 {
-	// set time -- o_time
-	COleDateTime o_time;
-	const auto t = p_wave_format->acquisition_time;
-	o_time.SetDateTime(t.GetYear(), t.GetMonth(), t.GetDay(), t.GetHour(), t.GetMinute(), t.GetSecond());
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_table_acq_date), FALSE);
-	m_main_table_set.m_table_acq_date = o_time;
-	m_main_table_set.m_acq_date_time = o_time;
-	o_time.SetDateTime(t.GetYear(), t.GetMonth(), t.GetDay(), 0, 0, 0);
-	m_main_table_set.m_acq_date_day = o_time;
-
-	// set insect ID, sensillumID, repeat and repeat2, moreComment
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_id_insect), FALSE);
-	m_main_table_set.m_id_insect = p_wave_format->insect_id;
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_id_sensillum), FALSE);
-	m_main_table_set.m_id_sensillum = p_wave_format->sensillum_id;
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_repeat), FALSE);
-	m_main_table_set.m_repeat = p_wave_format->repeat;
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_repeat2), FALSE);
-	m_main_table_set.m_repeat2 = p_wave_format->repeat2;
-	m_main_table_set.SetFieldNull(&(m_main_table_set.m_more), FALSE);
-	m_main_table_set.m_more = p_wave_format->cs_more_comment;
-
-	// set type, stimulus and concentrations
-	m_main_table_set.m_operator_id = m_operator_set.get_string_in_linked_table(p_wave_format->cs_operator);
-	m_main_table_set.m_insect_id = m_insect_set.get_string_in_linked_table(p_wave_format->cs_insect_name);
-	m_main_table_set.m_location_id = m_location_set.get_string_in_linked_table(p_wave_format->cs_location);
-	m_main_table_set.m_experiment_id = m_experiment_set.get_string_in_linked_table(p_wave_format->cs_comment);
-	m_main_table_set.m_sensillum_id = m_sensillum_set.get_string_in_linked_table(p_wave_format->cs_sensillum);
-	m_main_table_set.m_stimulus_id = m_stimulus_set.get_string_in_linked_table(p_wave_format->cs_stimulus);
-	m_main_table_set.m_concentration_id = m_concentration_set.get_string_in_linked_table(p_wave_format->cs_concentration);
-	m_main_table_set.m_stimulus2_id = m_stimulus_set.get_string_in_linked_table(p_wave_format->cs_stimulus2);
-	m_main_table_set.m_concentration2_id = m_concentration_set.get_string_in_linked_table(p_wave_format->cs_concentration2);
-	m_main_table_set.m_sex_id = m_sex_set.get_string_in_linked_table(p_wave_format->cs_sex);
-	m_main_table_set.m_strain_id = m_strain_set.get_string_in_linked_table(p_wave_format->cs_strain);
-	m_main_table_set.m_experiment_id = m_experiment_set.get_string_in_linked_table(p_wave_format->cs_comment);
+	transfer_wave_format_data_to_record(p_wave_format, SyncFieldFlags::all_checked());
 	m_main_table_set.m_flag = p_wave_format->flag;
+}
+
+void CdbTable::transfer_wave_format_data_to_record(const CWaveFormat* p_wave_format, const SyncFieldFlags& flags)
+{
+	if (flags.b_acq_date_time)
+	{
+		COleDateTime o_time;
+		const auto t = p_wave_format->acquisition_time;
+		o_time.SetDateTime(t.GetYear(), t.GetMonth(), t.GetDay(), t.GetHour(), t.GetMinute(), t.GetSecond());
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_table_acq_date), FALSE);
+		m_main_table_set.m_table_acq_date = o_time;
+		m_main_table_set.m_acq_date_time = o_time;
+		o_time.SetDateTime(t.GetYear(), t.GetMonth(), t.GetDay(), 0, 0, 0);
+		m_main_table_set.m_acq_date_day = o_time;
+	}
+
+	if (flags.b_insect_id)
+	{
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_id_insect), FALSE);
+		m_main_table_set.m_id_insect = p_wave_format->insect_id;
+	}
+	if (flags.b_sensillum_id)
+	{
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_id_sensillum), FALSE);
+		m_main_table_set.m_id_sensillum = p_wave_format->sensillum_id;
+	}
+	if (flags.b_repeat)
+	{
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_repeat), FALSE);
+		m_main_table_set.m_repeat = p_wave_format->repeat;
+	}
+	if (flags.b_repeat2)
+	{
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_repeat2), FALSE);
+		m_main_table_set.m_repeat2 = p_wave_format->repeat2;
+	}
+	if (flags.b_more_comment)
+	{
+		m_main_table_set.SetFieldNull(&(m_main_table_set.m_more), FALSE);
+		m_main_table_set.m_more = p_wave_format->cs_more_comment;
+	}
+
+	if (flags.b_operator)
+		m_main_table_set.m_operator_id = m_operator_set.get_string_in_linked_table(p_wave_format->cs_operator);
+	if (flags.b_insect)
+		m_main_table_set.m_insect_id = m_insect_set.get_string_in_linked_table(p_wave_format->cs_insect_name);
+	if (flags.b_location)
+		m_main_table_set.m_location_id = m_location_set.get_string_in_linked_table(p_wave_format->cs_location);
+	if (flags.b_experiment)
+		m_main_table_set.m_experiment_id = m_experiment_set.get_string_in_linked_table(p_wave_format->cs_comment);
+	if (flags.b_sensillum)
+		m_main_table_set.m_sensillum_id = m_sensillum_set.get_string_in_linked_table(p_wave_format->cs_sensillum);
+	if (flags.b_stimulus)
+		m_main_table_set.m_stimulus_id = m_stimulus_set.get_string_in_linked_table(p_wave_format->cs_stimulus);
+	if (flags.b_concentration)
+		m_main_table_set.m_concentration_id = m_concentration_set.get_string_in_linked_table(p_wave_format->cs_concentration);
+	if (flags.b_stimulus2)
+		m_main_table_set.m_stimulus2_id = m_stimulus_set.get_string_in_linked_table(p_wave_format->cs_stimulus2);
+	if (flags.b_concentration2)
+		m_main_table_set.m_concentration2_id = m_concentration_set.get_string_in_linked_table(p_wave_format->cs_concentration2);
+	if (flags.b_sex)
+		m_main_table_set.m_sex_id = m_sex_set.get_string_in_linked_table(p_wave_format->cs_sex);
+	if (flags.b_strain)
+		m_main_table_set.m_strain_id = m_strain_set.get_string_in_linked_table(p_wave_format->cs_strain);
 }
 
 void CdbTable::delete_unused_entries_in_accessory_tables()

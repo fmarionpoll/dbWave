@@ -25,10 +25,10 @@ private:
     BOOL m_bESC = false;
     CWnd* m_parent = nullptr;
 
-    int     m_nRow;
-    int     m_nColumn;
-    UINT    m_nLastChar;
-    BOOL    m_bExitOnArrows;
+    int     m_nRow = 0;
+    int     m_nColumn = 0;
+    UINT    m_nLastChar = 0;
+    BOOL    m_bExitOnArrows = TRUE;
 
 protected:
     afx_msg void OnKillFocus(CWnd* p_new_wnd);

@@ -2,6 +2,7 @@
 
 #define N_TABLE_COLUMNS	29
 #include "AcqWaveFormat.h"
+#include "SyncFieldFlags.h"
 
 typedef struct
 {
@@ -107,6 +108,7 @@ public:
 
 	BOOL import_record_from_database(CdbTable* p_external_db_table);
 	void transfer_wave_format_data_to_record(const CWaveFormat* p_wave_format);
+	void transfer_wave_format_data_to_record(const CWaveFormat* p_wave_format, const SyncFieldFlags& flags);
 	void delete_unused_entries_in_accessory_tables();
 	void delete_unused_entries_in_attached_table(CdbTableAssociated* p_index_table, int index_column1, int index_column2);
 	static void compact_data_base(const CString& file_name, const CString& file_name_new);

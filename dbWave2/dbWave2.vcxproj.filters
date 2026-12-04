@@ -522,6 +522,9 @@
     <ClCompile Include="DlgPrintDataComments.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="DlgSyncFields.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="SpikeClassGridList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1158,6 +1161,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="DlgPrintDataComments.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DlgSyncFields.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SyncFieldFlags.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SpikeClassGridList.h">

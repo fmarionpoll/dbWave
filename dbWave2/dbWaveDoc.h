@@ -7,6 +7,7 @@
 #include "AcqDataDoc.h"
 #include "dbWave_structures.h"
 #include "db_spike.h"
+#include "SyncFieldFlags.h"
 
 struct source_data
 {
@@ -92,7 +93,10 @@ public:
 	void	export_datafiles_as_text_files();
 
 	void	synchronize_source_infos(BOOL b_all);
+	void	synchronize_source_infos(BOOL b_all, const SyncFieldFlags& flags);
+	void	refresh_database_from_source_infos(BOOL b_all, const SyncFieldFlags& flags);
 	BOOL	update_waveformat_from_database(CWaveFormat* p_wave_format) const;
+	BOOL	update_waveformat_from_database(CWaveFormat* p_wave_format, const SyncFieldFlags& flags) const;
 	BOOL	import_data_files_from_another_data_base(const CString& other_data_base_file_name, boolean copy_data_to_new_sub_directory) const;
 	BOOL	copy_files_to_directory(const CString& path);
 

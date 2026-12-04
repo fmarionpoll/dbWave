@@ -127,11 +127,11 @@
 #define HID_TOOLS_DETECT_PARMS                  0x180ED
 #define HID_TOOLS_DETECT                        0x180EE
 #define HID_TOOLS_CHECK_CONSISTENCY             0x180EF
-#define HID_TOOLS_SYNCHRO_ALL_FILES             0x180F0
-#define HID_TOOLS_SYNCHRO_CURRENT_FILE          0x180F1
 #define HID_BUTTON2                             0x180F2
 #define HID_TOOLS_IMPORT_PROJECT                0x180F2
+#define HID_TOOLS_REFRESH_DB_FROM_FILES_CURREN  0x180F2
 #define HID_BUTTON3                             0x180F3
+#define HID_TOOLS_REFRESH_DB_FROM_FILES_ALL     0x180F3
 #define HID_BUTTON4                             0x180F4
 #define HID_VIEW_CURSOR_MODE_ZOOMIN             0x18100
 #define HID_VIEW_CURSOR_MODE_NORMAL             0x18101
@@ -156,6 +156,7 @@
 #define HID_BUTTON_PREVIOUS                     0x1812D
 #define HID_BUTTON_NEXT                         0x1812E
 #define HID_ACTIVE_COLUMN                       0x1812F
+#define HID_TOOLS_REFRESH_DB_FROM_FILES_CURRENT 0x18130
 #define HID_TOOLS_IMPORT                        0x18149
 #define HID_TOOLS_PATHS_RELATIVE                0x1814B
 #define HID_TOOLS_PATHS_ABSOLUTE                0x1814C
@@ -165,6 +166,8 @@
 #define HID_TOOLS_REMOVE_UNUSED                 0x1815A
 #define HID_TOOLS_GARBAGE                       0x1815D
 #define HID_TOOLS_CLEANUP_FILENAMES             0x1815E
+#define HID_TOOLS_SYNC_DB_TO_FILES              0x18131
+#define HID_TOOLS_SYNC_FILES_TO_DB              0x18132
  
 // Prompts (IDP_*) 
 #define HIDP_OLE_INIT_FAILED                    0x30064
@@ -271,6 +274,7 @@
 #define HIDD_OPTIONSDELETEDATFILE               0x2022F
 #define HIDD_STATICLEFT2                        0x203F4
 #define HIDD_STATICRIGHT2                       0x2052F
+#define HIDD_SYNC_FIELDS                        0x20244
  
 // Frame Controls (IDW_*) 
 // This is a part of the Microsoft Foundation Classes C++ library.
