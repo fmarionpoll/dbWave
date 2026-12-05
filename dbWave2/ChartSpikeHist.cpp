@@ -112,6 +112,65 @@ void ChartSpikeHist::plot_data_to_dc(CDC* p_dc)
 		display_vt_tags_int_values(p_dc);
 }
 
+bool ChartSpikeHist::draw_metafile_histogram(CDC& dc, const CRect& rect) const
+{
+	if (l_max_ == 0)
+		return true;
+
+	const int y_extent = y_we_ > 1 ? y_we_ : static_cast<int>(l_max_);
+	const auto ordinate = [&](int value)
+	{
+		return max(rect.top, min(rect.bottom, rect.bottom - MulDiv(value - y_wo_, rect.Height(), y_extent)));
+	};
+	const int baseline = ordinate(0);
+	auto* old_pen = dc.SelectStockObject(NULL_PEN);
+	auto* old_brush = dc.SelectStockObject(NULL_BRUSH);
+
+	const auto draw_bins = [&](const CDWordArray& bins, int color)
+	{
+		const int count = static_cast<int>(bins.GetSize());
+		CBrush brush(color_spike_class[color]);
+		auto* previous = dc.SelectObject(&brush);
+		bool rendered = true;
+		for (int i = 1; i < count; ++i)
+		{
+			if (bins[i] == 0)
+				continue;
+			const int left = rect.left + MulDiv(i - 1, rect.Width(), count);
+			const int right = max(left + 1, rect.left + MulDiv(i, rect.Width(), count));
+			const int top = ordinate(static_cast<int>(bins[i]));
+			if (top < baseline)
+				rendered = dc.Rectangle(left, top, right, baseline) && rendered;
+		}
+		dc.SelectObject(previous);
+		return rendered;
+	};
+
+	bool rendered = true;
+	const CDWordArray* selected = nullptr;
+	for (int i = 0; i < histogram_array_.GetSize(); ++i)
+	{
+		const auto* bins = histogram_array_[i];
+		if (bins->GetSize() <= 1)
+			continue;
+		const auto spike_class = static_cast<int>(bins->GetAt(0));
+		if (i > 0 && plot_mode_ == PLOT_ONE_CLASS_ONLY && spike_class != selected_class_)
+			continue;
+		if (i > 0 && plot_mode_ == PLOT_ONE_CLASS && spike_class == selected_class_)
+		{
+			selected = bins;
+			continue;
+		}
+		const int color = i > 0 && plot_mode_ == PLOT_CLASS_COLORS ? spike_class % nb_colors : BLACK_COLOR;
+		rendered = draw_bins(*bins, color) && rendered;
+	}
+	if (selected != nullptr)
+		rendered = draw_bins(*selected, BLACK_COLOR) && rendered;
+	dc.SelectObject(old_brush);
+	dc.SelectObject(old_pen);
+	return rendered;
+}
+
 void ChartSpikeHist::plot_histogram(CDC* p_dc, const CDWordArray* p_dw, const int color) 
 {
 	CRect rect_histogram;

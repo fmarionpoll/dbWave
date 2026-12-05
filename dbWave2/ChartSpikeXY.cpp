@@ -138,13 +138,8 @@ void ChartSpikeXY::plot_data_to_dc(CDC* p_dc)
 	}
 }
 
-void ChartSpikeXY::display_spike_measure(const Spike* spike, CDC* p_dc, const CRect& rect, const CRect& rect1, const long window_duration) const
+int ChartSpikeXY::get_measure_color(const Spike* spike) const
 {
-	const auto l_spike_time = spike->get_time();
-	if (range_mode_ == RANGE_TIME_INTERVALS
-		&& (l_spike_time < l_first_ || l_spike_time > l_last_))
-		return;
-
 	// select correct brush
 	const auto spike_class_id = spike->get_class_id();
 	auto selected_brush = BLACK_COLOR;
@@ -152,7 +147,7 @@ void ChartSpikeXY::display_spike_measure(const Spike* spike, CDC* p_dc, const CR
 	{
 	case PLOT_ONE_CLASS_ONLY:
 		if (spike_class_id != selected_class_)
-			return;
+			return -1;
 		break;
 	case PLOT_CLASS_COLORS:
 		selected_brush = spike_class_id % nb_colors;
@@ -165,6 +160,73 @@ void ChartSpikeXY::display_spike_measure(const Spike* spike, CDC* p_dc, const CR
 	default:
 		break;
 	}
+	return selected_brush;
+}
+
+bool ChartSpikeXY::draw_metafile_measurements(CDC& dc, const CRect& rect, SpikeList& list, int highlighted_spike) const
+{
+	const auto duration = l_last_ - l_first_ + 1;
+	if (duration <= 0 || y_we_ == 0)
+		return true;
+
+	CBrush brushes[nb_colors];
+	for (int i = 0; i < nb_colors; ++i)
+		brushes[i].CreateSolidBrush(color_spike_class[i]);
+	CBrush selected(col_red);
+	auto* old_brush = dc.SelectStockObject(NULL_BRUSH);
+	auto* old_pen = dc.SelectStockObject(NULL_PEN);
+	const int count = list.get_spikes_count();
+	const int first = range_mode_ == RANGE_INDEX ? max(0, index_first_spike_) : 0;
+	const int last = range_mode_ == RANGE_INDEX ? min(count - 1, index_last_spike_) : count - 1;
+	const auto draw = [&](int i)
+	{
+		const auto* spike = list.get_spike(i);
+		const auto time = spike->get_time();
+		if (range_mode_ == RANGE_TIME_INTERVALS && (time < l_first_ || time > l_last_))
+			return true;
+		const int color = get_measure_color(spike);
+		if (color < 0)
+			return true;
+
+		const int x = rect.left + MulDiv(time - l_first_, rect.Width(), duration);
+		const int y = rect.CenterPoint().y - MulDiv(spike->get_y1() - y_wo_, rect.Height(), y_we_);
+		const int half = spike->get_class_id() == selected_class_ || i == highlighted_spike
+			? dot_width_ * 2 / 3 : dot_width_ / 2;
+		const int hx = max(1, MulDiv(half, rect.Width(), max(1, display_rect_.Width())));
+		const int hy = max(1, MulDiv(half, rect.Height(), max(1, display_rect_.Height())));
+		const CRect bounds(x - hx, y - hy, x + hx, y + hy);
+		CRect dot;
+		if (!dot.IntersectRect(bounds, rect))
+			return true;
+		dc.SelectObject(i == highlighted_spike ? &selected : &brushes[color]);
+		return dc.Rectangle(dot) != FALSE;
+	};
+
+	bool rendered = true;
+	for (int i = last; i >= first; --i)
+	{
+		if (i != highlighted_spike)
+			rendered = draw(i) && rendered;
+	}
+	if (highlighted_spike >= first && highlighted_spike <= last)
+		rendered = draw(highlighted_spike) && rendered;
+
+	dc.SelectObject(old_pen);
+	dc.SelectObject(old_brush);
+	return rendered;
+}
+
+void ChartSpikeXY::display_spike_measure(const Spike* spike, CDC* p_dc, const CRect& rect, const CRect& rect1, const long window_duration) const
+{
+	const auto l_spike_time = spike->get_time();
+	if (range_mode_ == RANGE_TIME_INTERVALS
+		&& (l_spike_time < l_first_ || l_spike_time > l_last_))
+		return;
+
+	const auto selected_brush = get_measure_color(spike);
+	if (selected_brush < 0)
+		return;
+	const auto spike_class_id = spike->get_class_id();
 	// adjust rectangle size
 	CRect rect_i;
 	if (spike_class_id == selected_class_)

@@ -158,13 +158,19 @@ db_spike ChartSpike::hit_curve_in_doc(const CPoint point)
 bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int highlighted_spike) const
 {
 	auto* list = get_spike_list();
-	if (list == nullptr || list->get_spikes_count() == 0)
+	return list == nullptr || draw_metafile(dc, rect, *list, overlay, highlighted_spike);
+}
+
+bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, SpikeList& list, bool overlay,
+	int highlighted_spike, bool show_class_numbers) const
+{
+	if (list.get_spikes_count() == 0)
 		return true;
 
 	const auto first = get_time_first();
 	const auto last = get_time_last();
 	const auto samples = last - first + 1;
-	const int length = list->get_spike_length();
+	const int length = list.get_spike_length();
 	if (samples <= 0)
 		return false;
 	if (overlay && length < 2)
@@ -175,7 +181,7 @@ bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int hig
 	if (extent <= 1)
 	{
 		int high, low;
-		list->get_total_max_min(TRUE, &high, &low);
+		list.get_total_max_min(TRUE, &high, &low);
 		extent = max(1, high - low);
 		zero = low + extent / 2;
 	}
@@ -191,12 +197,13 @@ bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int hig
 		return dc.Polyline(points, _countof(points)) != FALSE;
 	};
 
+	auto* old_pen = dc.SelectStockObject(BLACK_PEN);
 	bool rendered = true;
 	std::vector<POINT> points;
 	if (overlay)
 	{
 		points.resize(length);
-		const int x_extent = max(length, get_xw_extent());
+		const int x_extent = get_xw_extent() > 1 ? get_xw_extent() : length;
 		for (int i = 0; i < length; ++i)
 		{
 			const auto x = rect.left + MulDiv(i + 1 - get_xw_org(), rect.Width(), x_extent);
@@ -205,17 +212,24 @@ bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int hig
 	}
 	else
 	{
-		const auto baseline = ordinate(list->get_acq_bin_zero());
+		const auto baseline = ordinate(list.get_acq_bin_zero());
 		rendered = segment(rect.left, baseline, rect.right, baseline);
 	}
 
-	const auto draw_spike = [&](int index)
+	CPen pens[nb_colors];
+	CPen selected_pen(PS_SOLID, 0, col_red);
+	const auto draw_spike = [&](int index, bool highlighted = false)
 	{
-		const auto* spike = list->get_spike(index);
+		const auto* spike = list.get_spike(index);
 		const auto time = spike->get_time();
 		if (time < first || time > last
 			|| (plot_mode_ == PLOT_ONE_CLASS_ONLY && spike->get_class_id() != selected_class_))
 			return true;
+
+		const int color = max(0, get_color_according_to_plot_mode(spike, plot_mode_));
+		if (!pens[color].GetSafeHandle())
+			pens[color].CreatePen(PS_SOLID, 0, color_spike_class[color]);
+		dc.SelectObject(highlighted ? &selected_pen : &pens[color]);
 
 		if (overlay)
 		{
@@ -230,12 +244,24 @@ bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int hig
 		const auto x = rect.left + MulDiv(time - first, rect.Width(), samples);
 		int high, low;
 		spike->get_max_min(&high, &low);
-		return segment(x, ordinate(high), x, ordinate(low));
+		const auto y = ordinate(low);
+		const bool bar = segment(x, ordinate(high), x, y);
+		if (!show_class_numbers || spike->get_class_id() == 0)
+			return bar;
+
+		CString label;
+		label.Format(_T("%d"), spike->get_class_id());
+		const auto label_size = dc.GetTextExtent(label);
+		const auto old_color = dc.SetTextColor(highlighted ? col_red : color_spike_class[color]);
+		const bool text = dc.TextOut(max(rect.left, min(x, rect.right - label_size.cx)),
+			max(rect.top, min(y, rect.bottom - label_size.cy)), label) != FALSE;
+		dc.SetTextColor(old_color);
+		return bar && text;
 	};
 
 	const int first_index = range_mode_ == RANGE_INDEX ? max(0, index_first_spike_) : 0;
 	const int last_index = range_mode_ == RANGE_INDEX
-		? min(index_last_spike_, list->get_spikes_count() - 1) : list->get_spikes_count() - 1;
+		? min(index_last_spike_, list.get_spikes_count() - 1) : list.get_spikes_count() - 1;
 	for (int i = first_index; i <= last_index; ++i)
 	{
 		if (i != highlighted_spike)
@@ -243,11 +269,37 @@ bool ChartSpike::draw_metafile(CDC& dc, const CRect& rect, bool overlay, int hig
 	}
 
 	if (highlighted_spike >= first_index && highlighted_spike <= last_index)
+		rendered = draw_spike(highlighted_spike, true) && rendered;
+	dc.SelectObject(old_pen);
+	return rendered;
+}
+
+bool ChartSpike::draw_metafile_guides(CDC& dc, const CRect& rect)
+{
+	bool rendered = true;
+	for (int i = 0; i < vt_tags.get_tag_list_size(); ++i)
 	{
-		CPen selected_pen(PS_SOLID, 0, col_red);
-		auto* old_pen = dc.SelectObject(&selected_pen);
-		rendered = draw_spike(highlighted_spike) && rendered;
-		dc.SelectObject(old_pen);
+		const int x = rect.left + MulDiv(vt_tags.get_tag_pixel(i) - display_rect_.left,
+			rect.Width(), max(1, display_rect_.Width()));
+		if (x <= rect.left || x >= rect.right)
+			continue;
+		for (int y = rect.top; y < rect.bottom; y += 6)
+		{
+			const POINT dash[] = {{x, y}, {x, min(y + 3, rect.bottom)}};
+			rendered = dc.Polyline(dash, _countof(dash)) && rendered;
+		}
+	}
+	for (int i = 0; i < hz_tags.get_tag_list_size(); ++i)
+	{
+		const int y = rect.top + MulDiv(hz_tags.get_tag_pixel(i) - display_rect_.top,
+			rect.Height(), max(1, display_rect_.Height()));
+		if (y <= rect.top || y >= rect.bottom)
+			continue;
+		for (int x = rect.left; x < rect.right; x += 6)
+		{
+			const POINT dash[] = {{x, y}, {min(x + 3, rect.right), y}};
+			rendered = dc.Polyline(dash, _countof(dash)) && rendered;
+		}
 	}
 	return rendered;
 }

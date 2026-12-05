@@ -80,6 +80,10 @@ public:
 
 	bool draw_metafile(CDC& dc, const CRect& rect, bool overlay, int highlighted_spike = -1) const;
 
+	bool draw_metafile(CDC& dc, const CRect& rect, SpikeList& list, bool overlay,
+		int highlighted_spike, bool show_class_numbers = false) const;
+	bool draw_metafile_guides(CDC& dc, const CRect& rect);
+
 	void sub_item_draw(CDC& dc, CRect& rect);
 	void sub_item_create(CWnd* parent_wnd, const CRect& rect, int i_id, int i_class, CdbWaveDoc* pdb_doc, SpikeList* spike_list);
 };

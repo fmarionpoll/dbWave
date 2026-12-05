@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "ViewSpikeSort.h"
 #include "DlgCopyAs.h"
+#include "dbTable.h"
 
 #include "dbWave.h"
 #include "DlgProgress.h"
@@ -1869,10 +1870,80 @@ LRESULT ViewSpikeSort::OnPropertyChanged(WPARAM w_param, LPARAM l_param)
 
 void ViewSpikeSort::on_edit_copy()
 {
-	if (options_view_data_ == nullptr || !chart_shape_.GetSafeHwnd() || GetDocument()->m_p_spk_doc == nullptr)
+	auto* document = GetDocument();
+	auto* current_file = document->get_current_spike_file();
+	if (options_view_data_ == nullptr || !chart_shape_.GetSafeHwnd() || current_file == nullptr)
 		return;
 	CSize size;
-	if (DlgCopyAs::prompt_graphics(*this, *options_view_data_, size))
-		DlgCopyAs::copy_charts(*this, size, {&chart_shape_, &chart_histogram_, &chart_measures_, &chart_spike_bar_},
-			_T("Spike sorting"));
+	if (!DlgCopyAs::prompt_graphics(*this, *options_view_data_, size))
+		return;
+
+	ChartSpike* charts[] = {&chart_shape_, &chart_spike_bar_, &chart_histogram_, &chart_measures_};
+	CRect screen_bounds(0, 0, 0, 0);
+	CRect screen_panels[_countof(charts)];
+	for (int i = 0; i < _countof(charts); ++i)
+	{
+		charts[i]->GetClientRect(&screen_panels[i]);
+		if (screen_panels[i].IsRectEmpty())
+			return;
+		charts[i]->ClientToScreen(&screen_panels[i]);
+		screen_bounds.UnionRect(&screen_bounds, &screen_panels[i]);
+	}
+
+	DlgCopyAs::copy_graphics(*this, size, [&](CDC& dc, const CRect& page)
+	{
+		constexpr int header = 20;
+		const auto x = [&](int value) { return MulDiv(value - screen_bounds.left, page.Width(), screen_bounds.Width()); };
+		const auto y = [&](int value) { return header + MulDiv(value - screen_bounds.top, page.Height() - header, screen_bounds.Height()); };
+		CRect panels[_countof(charts)];
+		for (int i = 0; i < _countof(charts); ++i)
+		{
+			const auto& source = screen_panels[i];
+			panels[i].SetRect(x(source.left), y(source.top), x(source.right), y(source.bottom));
+		}
+
+		// Record all four charts directly in page coordinates. This avoids
+		// nested metafile transforms and raster fills in older importers.
+		dc.SelectStockObject(BLACK_PEN);
+		dc.SelectStockObject(NULL_BRUSH);
+		const auto draw_file = [&](CSpikeDoc& file, int selected)
+		{
+			auto* list = file.get_spike_list_current();
+			if (list == nullptr)
+				return true;
+			const bool shapes = chart_shape_.draw_metafile(dc, panels[0], *list, true, selected);
+			const bool bars = chart_spike_bar_.draw_metafile_bars(dc, panels[1], file, *list, selected, true);
+			const bool dots = chart_measures_.draw_metafile_measurements(dc, panels[3], *list, selected);
+			return shapes && bars && dots;
+		};
+
+		const int record = document->db_get_current_record_position();
+		const int list_index = current_file->get_index_current_spike_list();
+		bool rendered = draw_file(*current_file, spike_index_);
+		if (b_all_files_ && list_index >= 0)
+		{
+			const auto count = document->db_get_records_count();
+			for (long i = 0; i < count; ++i)
+			{
+				if (i == record || !document->db_set_current_record_position(i))
+					continue;
+				const auto name = document->db_table->get_current_record_spike_file_name();
+				CFileStatus status;
+				CSpikeDoc file;
+				if (!name.IsEmpty() && CFile::GetStatus(name, status) && file.OnOpenDocument(name)
+					&& file.set_index_current_spike_list(list_index) != nullptr)
+					rendered = draw_file(file, -1) && rendered;
+			}
+			rendered = document->db_set_current_record_position(record) && rendered;
+		}
+
+		rendered = chart_histogram_.draw_metafile_histogram(dc, panels[2]) && rendered;
+		for (int i = 0; i < _countof(charts); ++i)
+		{
+			rendered = dc.Rectangle(panels[i]) && rendered;
+			rendered = charts[i]->draw_metafile_guides(dc, panels[i]) && rendered;
+		}
+		rendered = dc.TextOut(0, 0, _T("Spike sorting")) && rendered;
+		return rendered;
+	});
 }

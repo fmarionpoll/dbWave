@@ -58,6 +58,7 @@ public:
 	void move_hz_tag_to_val(int tag_index, int value);
 
 	void zoom_data(CRect* r_from, CRect* r_dest) override;
+	bool draw_metafile_histogram(CDC& dc, const CRect& rect) const;
 	void plot_data_to_dc(CDC* p_dc) override;;
 
 	void move_vt_tag_to_value_mv(int tag_index, double value_mv);

@@ -19,6 +19,7 @@ protected:
 	int y_min_ = 0;
 
 	void display_spike_measure(const Spike* spike, CDC* p_dc, const CRect& rect, const CRect& rect1, long window_duration) const;
+	int get_measure_color(const Spike* spike) const;
 	void draw_spike_measure(const Spike* spike, int color_index);
 
 	int hit_curve(CPoint point) override;
@@ -41,6 +42,7 @@ public:
 		dbwave_doc_ = p_document;
 	}
 
+	bool draw_metafile_measurements(CDC& dc, const CRect& rect, SpikeList& list, int highlighted_spike) const;
 	void plot_data_to_dc(CDC* p_dc) override;
 	void zoom_data(CRect* rect_from, CRect* rect_dest) override;
 

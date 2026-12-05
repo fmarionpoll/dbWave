@@ -72,7 +72,7 @@ void ChartSpikeBar::plot_data_to_dc(CDC* p_dc)
 		display_bars(p_dc, &display_rect_, ::GetObjectType(p_dc->GetSafeHdc()) != OBJ_ENHMETADC);
 
 		if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0)
-			display_stimulus(p_dc, &display_rect_);
+			display_stimulus(p_dc, &display_rect_, p_spike_doc_->m_stimulus_intervals);
 
 		if (vt_tags.get_tag_list_size() > 0)
 			display_vt_tags_long_values(p_dc);
@@ -126,7 +126,7 @@ void ChartSpikeBar::display_vt_tags_long_values(CDC* p_dc)
 	p_dc->SelectObject(old_pen);
 }
 
-void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect) const
+void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect, CIntervals& intervals) const
 {
 	CPen blue_pen;
 	blue_pen.CreatePen(PS_SOLID, 0, RGB(0, 0, 255));
@@ -141,10 +141,9 @@ void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect) const
 	const auto ii_last = l_last_;
 	const auto ii_length = ii_last - ii_first;
 	auto i0 = 0;
-	CIntervals* p_intervals = &p_spike_doc_->m_stimulus_intervals;
 
-	while (i0 < p_intervals->get_size()
-		&& p_intervals->get_at(i0) < ii_first)
+	while (i0 < intervals.get_size()
+		&& intervals.get_at(i0) < ii_first)
 		i0++; 
 
 	auto state = bottom;	 
@@ -153,11 +152,11 @@ void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect) const
 		state = top;
 	p_dc->MoveTo(rect->left, state);
 
-	const auto n_stimuli = ((p_intervals->get_size()) / 2) * 2;
+	const auto n_stimuli = ((intervals.get_size()) / 2) * 2;
 	for (auto ii = on_transition_index; ii < n_stimuli; ii += 2)
 	{
 		// stimulus starts here
-		int iix0 = p_intervals->get_at(ii) - ii_first;
+		int iix0 = intervals.get_at(ii) - ii_first;
 		if (iix0 >= ii_length) // first transition ON after last graph pt?
 			break; 
 		if (iix0 < 0) // first transition off graph?
@@ -169,7 +168,7 @@ void ChartSpikeBar::display_stimulus(CDC* p_dc, const CRect* rect) const
 
 		// stimulus ends here
 		state = bottom; // after pulse on, descend to bottom level
-		int iix1 = p_intervals->get_at(ii + 1) - ii_first;
+		int iix1 = intervals.get_at(ii + 1) - ii_first;
 		if (iix1 > ii_length) // last transition off graph?
 		{
 			iix1 = ii_length; // yes = clip
@@ -676,7 +675,7 @@ void ChartSpikeBar::print(CDC* p_dc, const CRect* rect)
 	display_bars(p_dc, rect, false);
 
 	if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0)
-		display_stimulus(p_dc, rect);
+		display_stimulus(p_dc, rect, p_spike_doc_->m_stimulus_intervals);
 
 	y_vo_ = old_y_vo;
 	y_ve_ = old_y_ve;
@@ -687,7 +686,16 @@ bool ChartSpikeBar::draw_metafile_bars(CDC& dc, const CRect& rect, int highlight
 {
 	const bool rendered = draw_metafile(dc, rect, false, highlighted_spike);
 	if (p_spike_doc_ != nullptr && p_spike_doc_->m_stimulus_intervals.n_items > 0 && l_last_ > l_first_)
-		display_stimulus(&dc, &rect);
+		display_stimulus(&dc, &rect, p_spike_doc_->m_stimulus_intervals);
+	return rendered;
+}
+
+bool ChartSpikeBar::draw_metafile_bars(CDC& dc, const CRect& rect, CSpikeDoc& file, SpikeList& list,
+	int highlighted_spike, bool show_class_numbers) const
+{
+	const bool rendered = draw_metafile(dc, rect, list, false, highlighted_spike, show_class_numbers);
+	if (file.m_stimulus_intervals.n_items > 0 && l_last_ > l_first_)
+		display_stimulus(&dc, &rect, file.m_stimulus_intervals);
 	return rendered;
 }
 

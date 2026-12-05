@@ -41,6 +41,8 @@ public:
 	void print(CDC* p_dc, const CRect* rect);
 	void plot_data_to_dc(CDC* p_dc) override;
 	bool draw_metafile_bars(CDC& dc, const CRect& rect, int highlighted_spike) const;
+	bool draw_metafile_bars(CDC& dc, const CRect& rect, CSpikeDoc& file, SpikeList& list,
+		int highlighted_spike, bool show_class_numbers) const;
 	void display_temporary_tag(CDC* p_dc);
 	void display_vt_tags_long_values(CDC* p_dc);
 	
@@ -51,7 +53,7 @@ protected:
 	void display_bars(CDC* p_dc, const CRect* rect, bool update_highlights);
 	void draw_spike(const Spike* spike, const COLORREF& color);
 	void draw_spike(CDC* p_dc, const Spike* spike, const COLORREF& color) const;
-	void display_stimulus(CDC* p_dc, const CRect* rect) const;
+	void display_stimulus(CDC* p_dc, const CRect* rect, CIntervals& intervals) const;
 
 	afx_msg void OnLButtonUp(UINT n_flags, CPoint point) ;
 	afx_msg void OnLButtonDown(UINT n_flags, CPoint point) ;
